@@ -7,6 +7,7 @@ min/max options still activate the corresponding constraints.
 Usage:
   python _lib/shotlist_gate.py --init shotlist.json
   python _lib/shotlist_gate.py --validate shotlist.json --strict
+  python _lib/shotlist_gate.py --action-brief shotlist.json
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import action_board  # noqa: E402
 import timeline_guard  # noqa: E402
 
 STANDARD_MIN_SHOT_S = 2.0
@@ -63,7 +65,7 @@ ALL_VIDEO_MODELS = AI_VIDEO_MODELS | {
 }
 
 def build_shotlist_template(project_id: str = "demo_multishot_01") -> dict[str, Any]:
-    """Legacy example for callers that deliberately request it."""
+    """An original example for callers that deliberately request it."""
     example = HERE.parent / "reference/MultiShot_VideoAgent/shotlist_example.json"
     return {**json.loads(example.read_text(encoding="utf-8")), "project_id": project_id}
 
@@ -164,6 +166,12 @@ def validate_shotlist(
         if segment.get("mode") == "planned_unrendered" and vmodel in AI_VIDEO_MODELS | {"live_action"}:
             warnings.append(f"{sid}: missing source times, playback rate unverified")
 
+    board = None
+    if not errors:
+        try:
+            board = action_board.compile_board(shotlist, tg_report["segments"])
+        except (ValueError, OverflowError) as exc:
+            errors.append(str(exc))
     return {
         "ok": len(errors) == 0,
         "project_id": shotlist.get("project_id"),
@@ -173,6 +181,7 @@ def validate_shotlist(
         "distinct_scenes": sorted(distinct_scenes),
         "uses_ai_video_models": uses_ai_video,
         "timeline_guard": tg_report,
+        **({"action_board": board} if board is not None else {}),
         "errors": errors,
         "warnings": warnings,
     }
@@ -180,10 +189,13 @@ def validate_shotlist(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Shotlist and playback checks")
-    ap.add_argument("--init", metavar="OUT_JSON", help="Write a blank shotlist.json scaffold")
-    ap.add_argument("--example", action="store_true", help="Use the legacy example with --init")
+    tasks = ap.add_mutually_exclusive_group()
+    tasks.add_argument("--init", metavar="OUT_JSON", help="Write a blank shotlist.json scaffold")
+    ap.add_argument("--example", action="store_true", help="Use the example with --init")
     ap.add_argument("--project-id", default="demo_multishot_01", help="Project ID when using --init")
-    ap.add_argument("--validate", metavar="SHOTLIST_JSON", help="Validate an existing shotlist.json")
+    tasks.add_argument("--validate", metavar="SHOTLIST_JSON", help="Validate an existing shotlist.json")
+    tasks.add_argument("--action-brief", metavar="SHOTLIST_JSON",
+                       help="Validate, then print planned action prompts and review frames as JSON")
     ap.add_argument("--strict", action="store_true", help="Exit 2 when validation fails")
     ap.add_argument("--min-shot", type=float, help="Opt into a minimum shot duration (s)")
     ap.add_argument("--max-shot", type=float, help="Opt into a maximum shot duration (s)")
@@ -200,9 +212,19 @@ def main() -> None:
         print(f"Wrote shotlist template -> {out_p}")
         return
 
-    if args.validate:
-        data = json.loads(pathlib.Path(args.validate).read_text(encoding="utf-8"))
+    if args.validate or args.action_brief:
+        try:
+            data = json.loads(pathlib.Path(args.validate or args.action_brief).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            ap.error(str(exc))
         rep = validate_shotlist(data, min_shot_s=args.min_shot, max_shot_s=args.max_shot)
+        if args.action_brief:
+            if not rep["ok"]:
+                ap.error("\n".join(rep["errors"]))
+            if "action_board" not in rep:
+                ap.error("no structured action shots in this plan")
+            print(json.dumps({**rep["action_board"], "warnings": rep["warnings"]}, ensure_ascii=False, indent=2))
+            return
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         if args.strict and not rep["ok"]:
             sys.exit(2)

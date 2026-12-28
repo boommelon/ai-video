@@ -16,32 +16,24 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 
-import re
-
-
-def _ffmpeg_bin() -> str:
-    import shutil
-    p = shutil.which("ffmpeg")
-    if p:
-        return p
-    try:
-        import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception:
-        return "ffmpeg"
+if __package__:
+    from .media_tools import find_ffmpeg as _ffmpeg_bin
+else:
+    from media_tools import find_ffmpeg as _ffmpeg_bin
 
 
 def _ffprobe_duration(mp4: pathlib.Path) -> float:
-    proc = subprocess.run([_ffmpeg_bin(), "-i", str(mp4)], capture_output=True, text=True)
+    proc = subprocess.run([_ffmpeg_bin(), "-i", str(mp4)], capture_output=True, text=True, errors="replace")
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
     if not m:
         raise ValueError(f"Could not parse duration from ffmpeg output for {mp4}")
@@ -124,21 +116,77 @@ def _detect_carousel_repeats(
     }
 
 
-def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathlib.Path, cols: int = 4) -> None:
+def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathlib.Path, cols: int = 4,
+                         *, labels: list[str] | None = None) -> None:
     if not frames:
         return
     rows = math.ceil(len(frames) / cols)
-    tw, th = 480, 270
-    canvas = Image.new("RGB", (cols * tw, rows * th), (12, 14, 20))
+    w, h = frames[0][1].size
+    tw, th = (270, 480) if h > w else (480, 270)
+    # Keep labels outside the image. A staff or hand may be right at the edge.
+    canvas = Image.new("RGB", (cols * tw, rows * (th+24)), (12, 14, 20))
+    draw = ImageDraw.Draw(canvas)
     for idx, (t, im) in enumerate(frames):
         r, c = divmod(idx, cols)
-        tile = im.resize((tw, th), Image.Resampling.LANCZOS)
-        draw = ImageDraw.Draw(tile)
-        draw.rectangle([0, 0, 128, 24], fill=(15, 18, 25))
-        draw.text((8, 6), f"#{idx+1:02d} {t:05.1f}s", fill=(240, 245, 255))
-        canvas.paste(tile, (c * tw, r * th))
+        tile = ImageOps.contain(im, (tw, th), Image.Resampling.LANCZOS)
+        x, y = c * tw, r * (th + 24)
+        canvas.paste(tile, (x + (tw-tile.width)//2, y + (th-tile.height)//2))
+        label = labels[idx] if labels else f"#{idx+1:02d} {t:05.1f}s"
+        draw.text((x+8, y+th+5), label, fill=(240, 245, 255))
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_jpg, quality=88)
+
+
+def run_action_review(mp4: pathlib.Path, out_dir: pathlib.Path, shotlist: pathlib.Path) -> dict:
+    """One four-pose strip per shot. The viewer still decides whether contact happened."""
+    if __package__:
+        from .shotlist_gate import validate_shotlist
+    else:
+        from shotlist_gate import validate_shotlist
+
+    plan = validate_shotlist(json.loads(shotlist.read_text(encoding="utf-8-sig")))
+    if not plan["ok"]:
+        raise ValueError("\n".join(plan["errors"]))
+    board = plan.get("action_board")
+    if not board:
+        raise ValueError("no structured action shots in this plan")
+    targets, fps = board["review_frames"], board["fps"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        # Select by decoded ordinal, then verify the original clock at every
+        # selected frame. Never resample input to make it fit the board.
+        expr = "+".join(f"eq(n,{frame})" for frame in targets)
+        graph = f"select='{expr}',settb=AVTB,showinfo,scale='min(iw,640)':'min(ih,640)':force_original_aspect_ratio=decrease"
+        result = subprocess.run([
+            _ffmpeg_bin(), "-nostdin", "-hide_banner", "-nostats", "-xerror", "-copyts",
+            "-i", str(mp4), "-map", "0:v:0", "-vf", graph, "-fps_mode", "passthrough",
+            "-threads", "1", "-frames:v", str(len(targets)), str(pathlib.Path(folder)/"%06d.png"),
+        ], capture_output=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr[-1200:].decode(errors="replace"))
+        stamps = re.findall(rb"showinfo[^\n]+?\bn:\s*\d+\s+pts:\s*(-?\d+)", result.stderr)
+        paths = sorted(pathlib.Path(folder).glob("*.png"))
+        if len(paths) != len(targets) or len(stamps) != len(targets):
+            raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
+        by_frame = {}
+        for frame, stamp, path in zip(targets, stamps, paths, strict=True):
+            if abs(int(stamp) / 1e6 - frame / fps) > 0.0001:
+                raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
+            by_frame[frame] = path
+        rows = []
+        for index, shot in enumerate(board["shots"], 1):
+            images, labels = [], []
+            for beat in shot["beats"]:
+                frame = beat["output_frame"]
+                with Image.open(by_frame[frame]) as im:
+                    images.append((frame/fps, im.convert("RGB")))
+                labels.append(f"F{frame}   {beat['phase']}   {frame/fps:.3f}s")
+            name = f"action_{index:03d}.jpg"
+            _build_contact_sheet(images, out_dir/name, labels=labels)
+            rows.append(dict(sheet=name, shot_id=shot["shot_id"], planned_beats=shot["beats"]))
+    report = dict(video=str(mp4), fps=fps, sampled_frames=targets, shots=rows, needs_visual_review=True)
+    (out_dir/"action_review.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
 
 
 def _load_cues(timeline_path: pathlib.Path | None) -> list[dict[str, Any]]:
@@ -189,7 +237,7 @@ def run_visual_review(
     lines = [
         f"# 视觉审片报告 · {mp4.name}",
         "",
-        f"- 审片拼图：`{sheet_path.name}`（{n_frames} 帧）",
+        f"- 审片拼图 `{sheet_path.name}`（{len(frames)} 帧）",
         f"- 非相邻帧重复率（Anti-Carousel）：**{carousel['carousel_repeat_ratio']*100:.1f}%**（重复对数：{carousel['repeat_pair_count']}）",
         f"- 轮播作弊判定：{'❌ 疑似机械轮播（请改为原生动态演进，禁止复用静态图刷多样性）' if carousel['is_carousel_suspect'] else '✅ 未检出明显机械轮播'}",
         "",
@@ -199,7 +247,7 @@ def run_visual_review(
         for p in carousel["repeat_pairs"]:
             lines.append(f"- #{p['frame_a']+1:02d} ({p['time_a']}s) ↔ #{p['frame_b']+1:02d} ({p['time_b']}s) · 相似度 {p['similarity']}")
         lines.append("")
-    lines.append("## 16 帧时间码与口播对照（供视觉审片打分与定向改代码）")
+    lines.append(f"## {len(frames)} 帧时间码与口播对照（供视觉审片打分与定向改代码）")
     for fn in frame_notes:
         lines.append(f"- **#{fn['index']:02d} ({fn['time_s']}s)**：{fn['subtitle'] or '（无字幕/气口）'}")
     report_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -211,8 +259,17 @@ def main() -> int:
     ap.add_argument("mp4", type=pathlib.Path)
     ap.add_argument("--out-dir", type=pathlib.Path, required=True)
     ap.add_argument("--timeline", type=pathlib.Path, default=None)
-    ap.add_argument("--frames", type=int, default=16)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--frames", type=int, default=16)
+    mode.add_argument("--shotlist", type=pathlib.Path, help="按动作分镜抽取四姿势对照，替代等距轮播检查")
     args = ap.parse_args()
+    if args.shotlist:
+        try:
+            report = run_action_review(args.mp4, args.out_dir, args.shotlist)
+        except (ValueError, OSError, RuntimeError) as exc:
+            ap.error(str(exc))
+        print(f"{len(report['shots'])} action sheets extracted. Visual review required.")
+        return 0
     res = run_visual_review(args.mp4, args.out_dir, args.timeline, args.frames)
     c = res["carousel_check"]
     print(f"[visual_review] repeat_ratio={c['carousel_repeat_ratio']} pairs={c['repeat_pair_count']} suspect={c['is_carousel_suspect']}")
