@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from heapq import nsmallest
-from math import dist, hypot, isfinite, radians, tan
+from math import asin, atan2, degrees, dist, hypot, isfinite, radians, tan
 
 __all__ = ["plan", "project"]
 
@@ -124,6 +124,29 @@ def _windows(frames, beats):
     return guards, protected
 
 
+def _clearances(frames, rules):
+    by_frame = {}
+    if not isinstance(rules, (list, tuple)):
+        raise TypeError("expected a list of clearances")
+    fields = {"frame", "a", "b", "ra", "rb", "min_deg"}
+    for rule in rules:
+        if not isinstance(rule, dict) or rule.keys() - fields:
+            raise ValueError("invalid clearance fields")
+        t = rule.get("frame")
+        ra, rb, minimum = rule.get("ra"), rule.get("rb"), rule.get("min_deg", 0)
+        if (
+            type(t) is not int
+            or not 0 <= t < len(frames)
+            or not all(_number(r) and r > 0 for r in (ra, rb))
+            or not _number(minimum)
+            or not 0 <= minimum < 180
+        ):
+            raise ValueError("invalid clearance frame, radii or min_deg")
+        a, b = _names((rule.get("a"), rule.get("b")), frames[t])
+        by_frame.setdefault(t, []).append((a, b, ra, rb, minimum))
+    return by_frame
+
+
 def _schedule(n, cameras, shots):
     if shots is None:
         return [tuple(sorted(cameras))] * n, set()
@@ -148,7 +171,20 @@ class _View:
     center: tuple
 
 
-def _view(lens, frame, focus, guard, bodies, axis, size):
+def _view(lens, frame, focus, contacts, bodies, axis, size, checks):
+    guard = contacts.copy() if checks else contacts
+    for a, b, ra, rb, minimum in checks:
+        u, v = _sub(frame[a], lens.eye), _sub(frame[b], lens.eye)
+        if _dot(u, lens.forward) <= ra or _dot(v, lens.forward) <= rb:
+            return f"clearance {a}/{b}: sphere reaches or lies behind eye plane"
+        # Each sphere covers a cone of rays with half-angle asin(radius / distance).
+        angle = atan2(hypot(*_cross(u, v)), _dot(u, v))
+        gap = degrees(angle - asin(ra / hypot(*u)) - asin(rb / hypot(*v)))
+        if gap <= 1e-10 or gap < minimum:
+            return f"clearance {a}/{b}: projected gap {gap:.9g} deg (need > 1e-10 and >= {minimum:g} deg)"
+        guard[a] = max(guard.get(a, 0), ra)
+        guard[b] = max(guard.get(b, 0), rb)
+
     points = {}
     hidden = 0
     for k in dict.fromkeys((*focus, *guard)):
@@ -180,7 +216,7 @@ def _view(lens, frame, focus, guard, bodies, axis, size):
         "edge": max(0, 1 - margin / 0.10),
         "occlusion": 2 * hidden / len(focus),
         "framing": dist(center, (0.5, 0.5)),
-        "contact": sum(dist(points[k], (0.5, 0.5)) for k in guard) / max(1, len(guard)),
+        "contact": sum(dist(points[k], (0.5, 0.5)) for k in contacts) / max(1, len(contacts)),
     }
     if axis:
         a, b = (frame[k] for k in axis)
@@ -255,6 +291,7 @@ def plan(
     axis=None,
     bodies=(),
     beats=(),
+    clearances=(),
     shots=None,
     size=0.65,
     min_frames=1,
@@ -292,13 +329,14 @@ def plan(
         for p in frame.values():
             _point(p)
     guards, protected = _windows(frames, beats)
+    checks = _clearances(frames, clearances)
     allowed, required = _schedule(len(frames), cameras, shots)
     rejected = []
     paths = {}
     for t, frame in enumerate(frames):
         current = {}
         for name in allowed[t]:
-            view = _view(lenses[name], frame, focus, guards[t], bodies, axis, size)
+            view = _view(lenses[name], frame, focus, guards[t], bodies, axis, size, checks.get(t, ()))
             if isinstance(view, str):
                 rejected.append({"frame": t, "name": name, "reason": view})
             else:

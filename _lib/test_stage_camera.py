@@ -97,6 +97,78 @@ class ProjectionTests(unittest.TestCase):
             project([0, 0, 0], FRONT, 0)
 
 
+class ClearanceTests(unittest.TestCase):
+    def test_moving_gloves_and_camera_choice(self):
+        # Rounded parry F15, followed by the actual catch.
+        frames = [
+            {"a": [-0.10822, 1.23093, 0.22611], "b": [0.11767, 1.21856, 0.23303]},
+            {"a": [-0.08, 1.23, 0.22], "b": [0.08, 1.23, 0.22]},
+        ]
+        cams = {
+            "wide": {"eye": [0, 1.28, 3.8], "look": [0, 0.9, 0], "fov": 32},
+            "blocked": {"eye": [3.85, 1.42, 0.14], "look": [0, 1.17, 0.02], "fov": 30},
+        }
+        rule = {"frame": 0, "a": "a", "b": "b", "ra": 0.08, "rb": 0.08}
+
+        def edit(**options):
+            return plan(frames, cams, 16 / 9, focus=["a", "b"], min_frames=2, **options)
+
+        old = edit()
+        self.assertEqual(old, edit(clearances=[]))
+        self.assertEqual(len(old["plans"]), 2)
+        self.assertGreater(dist(*frames[0].values()), 0.22)
+        result = edit(clearances=[dict(rule, min_deg=1)])
+        self.assertEqual(result["plans"], [p for p in old["plans"] if signature(p) == [("wide", 2)]])
+        (reject,) = result["rejected"]
+        self.assertEqual((reject["frame"], reject["name"]), (0, "blocked"))
+        self.assertIn("clearance a/b: projected gap -1.98", reject["reason"])
+        self.assertFalse(edit(clearances=[rule, dict(rule, min_deg=1.1)])["plans"])
+        catch = edit(clearances=[rule, dict(rule, frame=1)])
+        self.assertEqual(catch["failure"], "no feasible path at frame 1")
+
+    def test_unequal_spheres_at_different_depths(self):
+        rule = {"frame": 0, "a": "near", "b": "far", "ra": 0.1, "rb": 0.2}
+        kw = {"cameras": {"cam": FRONT}, "aspect": 1, "focus": ["near"], "clearances": [rule]}
+        # The ray x=0 grazes both spheres at x offsets equal to their radii.
+        for x, ok in [(0.19, False), (0.2, False), (0.21, True)]:
+            frame = {"near": [-0.1, 0, 3], "far": [x, 0, 0]}
+            self.assertEqual(bool(plan([frame], **kw)["plans"]), ok)
+        # Off axis, the naive slope gap 0.22 exceeds 0.1/1 + 0.4/4 yet cones overlap.
+        rule["rb"] = 0.4
+        for x, ok in [(2.88, False), (3.2, True)]:
+            frame = {"near": [0.5, 0, 3], "far": [x, 0, 0]}
+            self.assertEqual(bool(plan([frame], **kw)["plans"]), ok)
+
+    def test_clearance_visibility_and_schema(self):
+        frame = {"mark": [0, 0, 0], "a": [-1, 0, 0], "b": [1, 0, 0], "post": [0.5, 0, 2]}
+        kw = {"cameras": {"cam": FRONT}, "aspect": 1, "focus": ["mark"]}
+        rule = {"frame": 0, "a": "a", "b": "b", "ra": 0.08, "rb": 0.08}
+        for change in [
+            {"frame": True},
+            {"frame": 1},
+            {"a": "b"},
+            {"b": "unknown"},
+            {"ra": 0},
+            {"rb": float("nan")},
+            {"min_deg": -1},
+            {"extra": 1},
+        ]:
+            with self.assertRaises(ValueError):
+                plan([frame], **kw, clearances=[rule | change])
+        for p, reason in [
+            ([3.95, 0, 0], "margin"),
+            ([0, 0, 4], "eye plane"),
+            ([1, 0, 0], "blocked"),
+        ]:
+            bad = plan(
+                [dict(frame, b=p)],
+                **kw,
+                clearances=[rule],
+                bodies=[("post", "post", 0.1)],
+            )
+            self.assertIn(reason, bad["rejected"][0]["reason"])
+
+
 class PlanningTests(unittest.TestCase):
     def test_exchange_and_ablation(self):
         frames, cams, options = exchange()
