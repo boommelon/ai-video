@@ -5,7 +5,6 @@ import base64
 from contextlib import ExitStack
 import io
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC.parents[2] / "_lib"))
-from media_tools import find_ffmpeg
+from media_tools import find_ffmpeg, playwright_options
 
 MARKS = [
     0,
@@ -64,14 +63,11 @@ def render(width, mode, frames, *, blocking=False, lossless=False, alternate=Fal
     data = []
     with TemporaryDirectory(dir=".") as temp, ExitStack() as stack:
         pw = stack.enter_context(sync_playwright())
-        options = {"args": ["--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]}
-        if os.getenv("CHROME_PATH"):
-            options["executable_path"] = os.environ["CHROME_PATH"]
-        elif Path(pw.chromium.executable_path).is_file():
-            options["executable_path"] = pw.chromium.executable_path
-        elif os.name == "nt":
-            options["channel"] = "chrome"
-        browser = pw.chromium.launch(headless=True, **options)
+        browser = pw.chromium.launch(
+            headless=True,
+            **playwright_options(pw.chromium),
+            args=["--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"],
+        )
         stack.callback(browser.close)
         page = browser.new_page(viewport=dict(width=width, height=h))
         for file in ["three.min.js", "fighter.js", "buddha.js", "world.js", "shot.js"]:

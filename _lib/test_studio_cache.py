@@ -56,6 +56,10 @@ class StudioCacheTest(unittest.TestCase):
     def test_explicit_executable_paths(self):
         with patch.dict(os.environ, CHROME_PATH=sys.executable, FFMPEG="test path/ffmpeg"):
             self.assertEqual(studio.find_chrome(), Path(sys.executable).resolve())
+            self.assertEqual(
+                media_tools.playwright_options(None),
+                {"executable_path": str(Path(sys.executable).resolve())},
+            )
             self.assertEqual(media_tools.find_ffmpeg(), "test path/ffmpeg")
         with patch.dict(os.environ, CHROME_PATH=str(self.proj / "missing")):
             with self.assertRaisesRegex(FileNotFoundError, "CHROME_PATH"):

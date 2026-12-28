@@ -1,5 +1,7 @@
-"""Shared local FFmpeg discovery. No changes to PATH or environment on import."""
+"""Local FFmpeg and Chromium discovery. No changes to PATH or environment on import."""
+
 import os
+from pathlib import Path
 import shutil
 
 
@@ -13,7 +15,38 @@ def find_ffmpeg() -> str:
         return binary
     try:
         from imageio_ffmpeg import get_ffmpeg_exe
+
         return get_ffmpeg_exe()
     except (ImportError, OSError, RuntimeError):
         # Metadata-only operations can still run without an installed encoder.
         return "ffmpeg"
+
+
+def find_chrome() -> Path:
+    override = os.getenv("CHROME_PATH")
+    names = (
+        [override] if override else ["chromium", "google-chrome", "chromium-browser", "chrome", "msedge"]
+    )
+    for name in names:
+        found = shutil.which(name)
+        if found:
+            return Path(found).resolve()
+    if not override:
+        cache = Path(os.getenv("PLAYWRIGHT_BROWSERS_PATH", Path.home() / ".cache/ms-playwright"))
+        for path in sorted(cache.glob("chromium-*/chrome-*/chrome"), reverse=True):
+            if path.is_file() and os.access(path, os.X_OK):
+                return path
+    raise FileNotFoundError("Set CHROME_PATH to the Chrome or Chromium executable.")
+
+
+def playwright_options(chromium) -> dict:
+    """Use explicit or installed browsers only. Preserve the system Chrome fallback."""
+    if os.getenv("CHROME_PATH"):
+        return {"executable_path": str(find_chrome())}
+    if Path(chromium.executable_path).is_file():
+        return {"executable_path": chromium.executable_path}
+    try:
+        return {"executable_path": str(find_chrome())}
+    except FileNotFoundError:
+        # Playwright can also have just a headless shell installed.
+        return {"channel": "chrome"} if os.name == "nt" else {}

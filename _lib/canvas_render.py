@@ -11,6 +11,7 @@ import sys
 import threading
 from typing import Callable
 
+from media_tools import playwright_options
 from canvas_delivery import audit, deliver, grid, require, run, verify
 
 
@@ -116,7 +117,7 @@ class Batch:
     def scene(self, scale):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=True,
+            browser = p.chromium.launch(**playwright_options(p.chromium), headless=True,
                 args=['--disable-gpu', '--disable-background-timer-throttling'])
             try:
                 page = browser.new_page()

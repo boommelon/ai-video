@@ -40,6 +40,7 @@ NODES = HERE / "node_modules"
 
 sys.path.insert(0, str(HERE))
 import design_genesis as DG  # noqa: E402
+from media_tools import find_chrome  # noqa: E402
 import narrative_templates as NT  # noqa: E402
 import style_packs as SP  # noqa: E402
 
@@ -116,21 +117,6 @@ def remotion_cli(proj: pathlib.Path) -> pathlib.Path:
 
 def browser_options() -> list[str]:
     return [f"--browser-executable={find_chrome()}"] if os.getenv("CHROME_PATH") else []
-
-
-def find_chrome() -> pathlib.Path:
-    override = os.getenv("CHROME_PATH")
-    names = [override] if override else ["chromium", "google-chrome", "chromium-browser", "chrome", "msedge"]
-    for name in names:
-        found = shutil.which(name)
-        if found:
-            return pathlib.Path(found).resolve()
-    if not override:
-        cache = pathlib.Path(os.getenv("PLAYWRIGHT_BROWSERS_PATH", pathlib.Path.home() / ".cache/ms-playwright"))
-        for path in sorted(cache.glob("chromium-*/chrome-*/chrome"), reverse=True):
-            if path.is_file() and os.access(path, os.X_OK):
-                return path
-    raise FileNotFoundError("Set CHROME_PATH to the Chrome or Chromium executable for cover rendering.")
 
 
 # ---------------------------------------------------------------------------
