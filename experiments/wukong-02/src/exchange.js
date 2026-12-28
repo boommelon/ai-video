@@ -46,6 +46,22 @@ function fightCamera(f,heroPos,push) {
   return {c,l,fov,roll}
 }
 
+// The fighter tumbles towards the lens while the gates break behind him.
+// Ease the dolly backwards along its axis to preserve the gate perspective,
+// tilt down for the low sweep, then pan into the final rotation. Never chase
+// individual vertices from frame to frame: the camera must have its own arc.
+function retreatCamera(f) {
+  const {wide,frames,gates} = beats
+  const a = ease(wide, frames-3, f)
+  const c = V(-65-31*a,15-10*a,9+2*a)
+  const l = V(-4-15*a,19-11*a,0)
+  const pull = ease(gates[0],gates[2]+5,f)
+  c.addScaledVector(c.clone().sub(l).normalize(),2*pull)
+  l.y -= 3.4*pull
+  l.z -= 3.5*ease(frames-13,frames-1,f)
+  return {c,l,fov:53+3*a,roll:.056-.128*a}
+}
+
 // Position of the returning pressure front along the gate axis. The
 // disturbance, loose fragments and the foley all reach each gate together.
 const gates=[[-10,1.05],[-32,.93],[-56,.85]]

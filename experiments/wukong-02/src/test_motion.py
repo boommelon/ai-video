@@ -57,6 +57,39 @@ class MotionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "F127:"):
                 check.audit(frames)
 
+    def test_entire_wide_shot_including_boot_and_staff_passes(self):
+        wide = self.trace[check.WIDE :]
+        self.assertEqual(len(wide), 60)
+        for row in wide:
+            self.assertEqual(row["occluded"], {})
+            self.assertIn("fighterBounds", row)
+        # The earlier rig had landmark positions only. The old F170 camera
+        # projected the tip below the bottom; F181 missed it on the right.
+        older = [{k: v for k, v in row.items() if k != "fighterBounds"} for row in self.trace]
+        self.assertLess(check.audit(older), check.EPSILON)
+        for f, name, point, label in [
+            (170, "screen", [0, 1 - 2081.89 / 960, 0.99], "staff tip"),
+            (181, "screen", [1081.54 / 540 - 1, 0, 0.99], "staff tip"),
+            (191, "feet", [[-34.71 / 540 - 1, 0, 0.99], older[191]["feet"][1]], "foot"),
+            (132, "occluded", {"face": {"part": "BoxGeometry"}}, "occluded"),
+            (0, "bodyScreen", [0, -0.98, 0.99], "waist"),
+        ]:
+            with self.subTest(f=f):
+                frames = copy.deepcopy(older)
+                frames[f][name] = point
+                with self.assertRaisesRegex(ValueError, f"F{f}: {label}"):
+                    check.audit(frames)
+
+    def test_wide_mesh_can_clip_even_when_all_landmarks_pass(self):
+        frames = copy.deepcopy(self.trace)
+        frames[161]["fighterBounds"][0][0] = -0.96
+        with self.assertRaisesRegex(ValueError, "F161: fighter mesh"):
+            check.audit(frames)
+        frames = copy.deepcopy(self.trace)
+        del frames[191]["fighterBounds"]
+        with self.assertRaisesRegex(ValueError, "F191: invalid fighterBounds"):
+            check.audit(frames)
+
     def test_pressure_and_arm_failures_while_contact_stays_exact(self):
         frames = copy.deepcopy(self.trace)
         for row in frames:

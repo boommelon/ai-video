@@ -14,7 +14,17 @@ WIDE = BEATS["wide"]
 EPSILON = 1e-4
 MARGIN = 0.05  # framing choice for this shot, in fractions of the frame
 ARM_REACH = 2 * 0.397  # two equal links in fighter.js
-RIG_FIELDS = {"bodyScreen", "headScreen", "palm", "dent", "pelvis", "grips", "shoulders"}
+RIG_FIELDS = {
+    "bodyScreen",
+    "headScreen",
+    "palm",
+    "dent",
+    "pelvis",
+    "grips",
+    "shoulders",
+    "feet",
+    "fighterBounds",
+}
 
 
 def load_trace(path=None):
@@ -41,6 +51,7 @@ def _validate(frames):
     # An old trace has no rig data. Never fall back to legacy checks for a
     # partially written trace or when a single sightline record went missing.
     rays = any("occluded" in row for row in frames)
+    bounds = any("fighterBounds" in row for row in frames)
     rig = rays or any(RIG_FIELDS.intersection(row) for row in frames)
     vectors = ("local", "screen", "tip")
     if rig:
@@ -55,17 +66,20 @@ def _validate(frames):
             dent = row.get("dent")
             if type(dent) not in (int, float) or not math.isfinite(dent) or dent < 0:
                 raise ValueError(f"F{f}: invalid palm dent")
-            for name in ("grips", "shoulders"):
+            pairs = ["grips", "shoulders", "feet"]
+            if bounds and f >= WIDE:
+                pairs.append("fighterBounds")
+            for name in pairs:
                 pair = row.get(name)
                 if not isinstance(pair, list) or len(pair) != 2 or not all(map(_vector, pair)):
                     raise ValueError(f"F{f}: invalid {name} coordinates")
     return rig
 
 
-def _framing(row, name, label):
-    x, y, z = row[name]
+def _framing(f, point, label):
+    x, y, z = point
     if max(abs(x), abs(y)) > 1 - 2 * MARGIN or not -1 <= z <= 1:
-        raise ValueError(f"F{row['f']}: {label} outside framing margin (NDC {x:.3f}, {y:.3f}, {z:.3f})")
+        raise ValueError(f"F{f}: {label} outside framing margin (NDC {x:.3f}, {y:.3f}, {z:.3f})")
 
 
 def _grip(row):
@@ -135,14 +149,22 @@ def audit(frames):
     rig = _validate(frames)
     gaps = [math.hypot(*row["local"]) for row in frames]
     world_x = [row["tip"][0] for row in frames]
-    # Pre-rig exports intentionally lost the staff after three frames of recoil.
-    stop = WIDE if rig else RELEASE + 3
-    for f in range(SWING if rig else APEX - 1, stop):
+    # The wide shot continues beyond the end of the separation constraint.
+    # Keep pre-rig exports on their historical, shorter inspection interval.
+    for f in range(0 if rig else APEX - 1, len(frames) if rig else RELEASE + 3):
         row = frames[f]
-        _framing(row, "screen", "staff tip")
+        _framing(f, row["screen"], "staff tip")
         if rig:
-            _framing(row, "bodyScreen", "waist")
-            _framing(row, "headScreen", "head")
+            _framing(f, row["bodyScreen"], "waist")
+            _framing(f, row["headScreen"], "head")
+            for foot in row["feet"]:
+                _framing(f, foot, "foot")
+            if f >= WIDE and "fighterBounds" in row:
+                lo, hi = row["fighterBounds"]
+                if any(a >= b for a, b in zip(lo, hi, strict=True)):
+                    raise ValueError(f"F{f}: invalid fighterBounds extent")
+                _framing(f, lo, "fighter mesh")
+                _framing(f, hi, "fighter mesh")
         if row.get("occluded"):
             raise ValueError(f"F{f}: occluded by opaque set geometry: {row['occluded']}")
     # A camera locked to the tip can erase the swing despite valid world motion.
@@ -162,7 +184,7 @@ def audit(frames):
     # A frozen pair can satisfy a perfect contact constraint.
     if not world_x[CONTACT] < world_x[COUNTER] > world_x[RELEASE - 1]:
         raise ValueError("expected compression and counter-push during contact")
-    for f in range(RELEASE, stop):
+    for f in range(RELEASE, WIDE if rig else RELEASE + 3):
         if not (
             frames[f]["local"][0] < -EPSILON and gaps[f] > gaps[f - 1] and world_x[f] < world_x[f - 1]
         ):
@@ -192,13 +214,19 @@ def main():
     print(f"Max gap on {CONTACT}-{RELEASE - 1}", max_gap)
     if "dent" not in frames[0]:
         print("Legacy trace: no rig checks and only three frames of recoil checked.")
+    elif "fighterBounds" not in frames[WIDE]:
+        print("Legacy rig: whole-shot landmarks checked, wide mesh bounds unavailable.")
+    else:
+        print(
+            f"F0-{len(frames) - 1} landmarks and F{WIDE}-{len(frames) - 1} fighter mesh inside margin."
+        )
     if "occluded" not in frames[0]:
         print(
             "Set sightlines not measured in this trace. Run check.py without a trace to test the scene."
         )
     else:
         print(
-            f"F{SWING}-{WIDE - 1} clear of opaque set blockers. Check crowd, FX and self-occlusion visually."
+            f"F0-{len(frames) - 1} clear of opaque set blockers. Check crowd, FX and self-occlusion visually."
         )
 
 

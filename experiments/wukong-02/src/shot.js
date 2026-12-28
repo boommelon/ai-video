@@ -95,6 +95,25 @@ function mass(t,x){
  for(let [,m] of parts){m.count=count;m.visible=count>0;m.instanceMatrix.needsUpdate=true}
  })
 }
+// In the wide shot the staff, boots, scarf and tail sweep beyond the joint
+// centres. Project the rigid mesh vertices, not a loose world-space box.
+function fighterBounds(){
+ const vp=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+ const mvp=new T.Matrix4(),p=V()
+ const lo=V(Infinity,Infinity,Infinity),hi=V(-Infinity,-Infinity,-Infinity)
+ hero.root.updateMatrixWorld(true)
+ hero.root.traverseVisible(o=>{
+   if(!o.isMesh)return
+   mvp.multiplyMatrices(vp,o.matrixWorld)
+   const pos=o.geometry.attributes.position
+   for(let i=0;i<pos.count;i++){
+     p.fromBufferAttribute(pos,i).applyMatrix4(mvp)
+     lo.x=min(lo.x,p.x);lo.y=min(lo.y,p.y);lo.z=min(lo.z,p.z)
+     hi.x=max(hi.x,p.x);hi.y=max(hi.y,p.y);hi.z=max(hi.z,p.z)
+   }
+ })
+ return [lo.toArray(),hi.toArray()]
+}
 function stageFrame(f){
  const t=f/beats.fps,u=(f-beats.contact)/beats.fps,v=max(0,t-5.125)
  const {dent,wrist,pivot,dx,dy,reverse,toss}=exchange(f)
@@ -159,11 +178,10 @@ function stageFrame(f){
  }else if(t<3.5){
  let a=(t-1.5)/2,j=sin(a*PI)
  c=V(x-3.8-6.6*j,y+.4+1.98*cos(a*PI),z+1.68+.54*j);l=V(x+1.26+3*j,y+.77+j*2.9,z-.3);roll=.17*cos(a*PI*2);fov=59+12*j
- }else if(t<5.5){
+ }else if(f<beats.wide){
  ;({c,l,roll,fov}=fightCamera(f,hero.root.position,push))
  }else{
- let a=ease(5.5,7.87,t)
- c=V(-65-31*a,15-10*a,9+2*a);l=V(-4-15*a,19-11*a,0);fov=53+3*a;roll=.056-.128*a
+ ;({c,l,roll,fov}=retreatCamera(f))
  }
  if(followRetreat&&t>=3.5&&t<5.5){
   let exit=ease(5.0,5.29,t)
@@ -178,6 +196,7 @@ function stageFrame(f){
  const point = o => o.getWorldPosition(V())
  const screen = o => point(o).project(cam).toArray()
  return {f,palm:hand.position.toArray(),pelvis:hero.root.position.toArray(),
+         ...(f>=beats.wide?{fighterBounds:fighterBounds()}:{}),
          bodyScreen:screen(hero.root),headScreen:screen(hero.head),dent,
          grips:hero.limbs.map(o=>point(o.hand).toArray()),
          shoulders:hero.limbs.map(o=>point(o.shoulder).toArray()),
