@@ -1,11 +1,14 @@
 """Small offline WebGL regression using the repository's Three.js build."""
 import base64
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from PIL import Image, ImageChops
+
+import stage_render
 
 try:
     from playwright.sync_api import sync_playwright
@@ -44,6 +47,34 @@ def fixture():
 
 @unittest.skipUnless(sync_playwright, "Playwright is not installed")
 class StageViewTest(unittest.TestCase):
+    def test_sorted_bundle_mask_order(self):
+        from test_stage_bundle import compile_stage, rehearsal
+        bundle = json.loads(json.dumps(compile_stage(rehearsal(), 320, 240), sort_keys=True))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "stage.html"
+            stage_render.viewer(bundle, path)
+            with sync_playwright() as pw:
+                if not stage_render.browser_options(pw.chromium):
+                    self.skipTest("Set CHROME_PATH or install local Chromium")
+            with stage_render.browser(path) as page:
+                masks = page.locator('#layer option[value^="mask:"]').evaluate_all(
+                    "opts => opts.map(opt => opt.value)")
+                self.assertEqual(masks, ["mask:zinc", "mask:ash"])
+                for mask in masks:
+                    page.select_option("#layer", mask)
+                    actual = page.locator("#view").evaluate("c => c.toDataURL()")
+                    expected = stage_render.snapshot(page, 0, mask)
+                    self.assertIsNotNone(expected.getbbox())
+                    with Image.open(io.BytesIO(base64.b64decode(actual.split(",")[1]))) as image:
+                        self.assertEqual(image.convert("RGB").tobytes(), expected.tobytes())
+
+                page.evaluate("""() => {
+                    const gl = document.getElementById('view').getContext('webgl2');
+                    gl.getExtension('WEBGL_lose_context').loseContext();
+                }""")
+                with self.assertRaisesRegex(RuntimeError, "WebGL context lost at F5"):
+                    stage_render.snapshot(page, 5, "beauty")
+
     def test_offline_render(self):
         lib = ROOT / "_lib" / "stage_view.js"
         three = ROOT / "experiments" / "wukong-02" / "src" / "three.min.js"
@@ -52,9 +83,10 @@ class StageViewTest(unittest.TestCase):
             path.write_text('<canvas width="320" height="180"></canvas>'
                             f'<script src="{three.as_uri()}"></script><script src="{lib.as_uri()}"></script>',
                             encoding="utf-8")
-            if not Path(pw.chromium.executable_path).exists():
+            opts = stage_render.browser_options(pw.chromium)
+            if not opts:
                 self.skipTest("Local Chromium is not installed")
-            browser = pw.chromium.launch(channel="chromium", args=["--enable-unsafe-swiftshader"])
+            browser = pw.chromium.launch(**opts, args=stage_render.browser_args())
             page = browser.new_page(offline=True)
             errors = []
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)

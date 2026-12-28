@@ -50,7 +50,7 @@ plan.onchange=()=>{
   bundle.shots=plan.selectedIndex===1 ? bundle.alternative : mainCut;
   cuts();seek(current);slider.focus();
 };
-for(const name of Object.keys(bundle.actors)){
+for(const name of bundle.actor_order){
   layer.add(new Option('遮罩 · '+name,'mask:'+name));
 }
 function mark(label,frame,where='marks') {

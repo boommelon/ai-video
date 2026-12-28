@@ -34,6 +34,7 @@ def viewer(bundle, path):
     html = (HERE/"rehearsal.html").read_text(encoding="utf-8")
     html = html.replace("/*THREE*/", f"/*\n{license_text}\n*/\n{script}", 1)
     html = html.replace("/*VIEW*/", source, 1)
+    bundle = dict(bundle, actor_order=actor_order(bundle))
     data = json.dumps(bundle, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
     path.write_text(html.replace("/*BUNDLE*/null", data, 1), encoding="utf-8")
 
@@ -78,17 +79,28 @@ def pose_image(bundle, index):
     return image
 
 
+def browser_args():
+    args = ["--enable-unsafe-swiftshader"]
+    if os.environ.get("STAGE_SOFTWARE_GL") == "1":
+        args.append("--use-angle=swiftshader")
+    return args
+
+
+def browser_options(chromium):
+    if os.environ.get("CHROME_PATH"):
+        return {"executable_path": os.environ["CHROME_PATH"]}
+    if Path(chromium.executable_path).is_file():
+        return {"executable_path": chromium.executable_path}
+    return {}
+
+
 @contextmanager
 def browser(path):
     from playwright.sync_api import Error, sync_playwright
     with sync_playwright() as driver:
-        opts = {}
-        if os.environ.get("CHROME_PATH"):
-            opts["executable_path"] = os.environ["CHROME_PATH"]
-        elif Path(driver.chromium.executable_path).is_file():
-            opts["executable_path"] = driver.chromium.executable_path
+        opts = browser_options(driver.chromium)
         try:
-            chrome = driver.chromium.launch(headless=True, args=["--enable-unsafe-swiftshader"], **opts)
+            chrome = driver.chromium.launch(headless=True, args=browser_args(), **opts)
         except Error as exc:
             raise RuntimeError("Set CHROME_PATH or install Playwright Chromium") from exc
         try:
@@ -110,9 +122,15 @@ def browser(path):
 def snapshot(page, frame, mode):
     from PIL import Image
     data = page.evaluate("""([f,mode])=>{
+        const canvas = document.getElementById('view');
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        if (!gl || gl.isContextLost()) return null;
         window.stage.draw(f, mode);
-        return document.getElementById('view').toDataURL('image/png').split(',')[1];
+        const data = canvas.toDataURL('image/png').split(',')[1];
+        return gl.isContextLost() ? null : data;
     }""", [frame, mode])
+    if not data:
+        raise RuntimeError(f"WebGL context lost at F{frame} ({mode}). Retry with STAGE_SOFTWARE_GL=1.")
     with Image.open(BytesIO(base64.b64decode(data))) as picture:
         return picture.convert("RGB")
 

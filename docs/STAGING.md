@@ -64,7 +64,7 @@ python _lib/studio.py . take-study out/words/trial.json
 
 ### 输出 AI 控制参考
 
-扩展选项按需加载。图像需要 Pillow 10.1+，声音需要 NumPy，静帧和 WebGL 图层使用 Playwright 与本地 Chromium。可用 `CHROME_PATH` 指定浏览器。编码需要 FFmpeg 或 imageio-ffmpeg，宽高用偶数。按使用者环境安装，命令本身不会安装依赖。
+扩展选项按需加载。图像需要 Pillow 10.1+，声音需要 NumPy，静帧和 WebGL 图层使用 Playwright 与本地 Chromium。可用 `CHROME_PATH` 指定浏览器。遮罩菜单和 `mask-0.mp4` 等文件按 `actor_order` 对应。导出时若丢失 WebGL 上下文会报出帧号和图层，可在本次命令的环境中设置 `STAGE_SOFTWARE_GL=1` 让 Chromium 使用 SwiftShader 后重试。编码需要 FFmpeg 或 imageio-ffmpeg，宽高用偶数。按使用者环境安装，命令本身不会安装依赖。
 
 ```sh
 python _lib/studio.py . stage docs/staging/parry.json --brief docs/staging/exchange-brief.json --size 640 360 --drawings 40 --out out/layers --stills 16 33 35 52 --maps 16 33 52 --sound --passes beauty pose depth masks effects

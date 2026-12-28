@@ -234,7 +234,7 @@
       };
     }
 
-    const names = Object.keys(bundle.actors);
+    const names = bundle.actor_order ?? Object.keys(bundle.actors);
     const update = names.map((name,i) => actor(name,bundle.actors[name],i+1));
     for (const e of bundle.events) {
       if (e.kind !== "handoff") continue;
