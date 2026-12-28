@@ -11,6 +11,7 @@ Subcommands:
   status    Show current pipeline state, cache validity, and next recommended action
   production  Plan, reserve, repair and assemble local shot jobs
   edit-map    Compare cuts, visible cues, state changes and audience buckets
+  recut       Assemble a new edit by caption or shot ID with synchronized audio
   frame-plan  Solve a protected-region camera path
   captions    Write switchable timed captions including authored sound cues
   tts       Incremental per-chunk CosyVoice3 synthesis on render-host RTX 3060
@@ -1536,9 +1537,13 @@ def main() -> None:
     edit.add_argument("--compare", help="earlier timeline, relative to project")
     edit.add_argument("--states", help="per-shot continuity annotations")
     edit.add_argument("--retention", help="anonymous playback buckets for this timeline")
+    import recut
+    recut.add_arguments(sub.add_parser("recut", help="List, reorder or extract lines and shots"))
     captions = sub.add_parser("captions", help="Write switchable WebVTT captions")
     captions.add_argument("--timeline", default="src/timeline.json")
     captions.add_argument("--sounds")
+    captions.add_argument("--layout", choices=("portrait", "landscape"))
+    captions.add_argument("--stamps", help="Character timestamps relative to the project")
     captions.add_argument("--out", default="out/captions.vtt")
     captions.add_argument("--replace", action="store_true")
     sub.add_parser("research-check", help="Read-only evidence and shot review")
@@ -1616,12 +1621,20 @@ def main() -> None:
                 res["playback"] = edit_map.retention(res, read_json(proj / args.retention))
         except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
             ap.error(str(exc))
+    elif args.cmd == "recut":
+        try:
+            res = recut.command(proj, args)
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            ap.error(str(exc))
     elif args.cmd == "captions":
         from captions import export
         try:
-            export(proj / args.timeline, proj / args.out, proj / args.sounds if args.sounds else None,
-                   replace=args.replace)
+            report = export(proj / args.timeline, proj / args.out, proj / args.sounds if args.sounds else None,
+                            replace=args.replace, layout=args.layout,
+                            stamps=proj / args.stamps if args.stamps else None)
             res = {"captions": str(proj / args.out)}
+            if report:
+                res["layout"] = report
         except (ValueError, OSError, TypeError, KeyError) as exc:
             ap.error(str(exc))
     elif args.cmd == "research-check":
