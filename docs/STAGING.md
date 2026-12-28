@@ -53,7 +53,7 @@ python _lib/studio.py . take-study out/words/trial.json
 
 - **时钟**　整数 `fps`、总帧数 `frames`，从 0 开始，区间含起点不含终点。坐标单位米，Y 轴向上，正 Z 方向的机位看向场地。每条轨迹可写固定三元组，或按时间升序写 `[[0,[x,y,z]],[7,[x,y,z],"reach"]]`。曲线写在到达的那一帧，首尾之外保持端点值。
 - **角色**　`actors` 的键是角色名。`root` 为髋中心，`body` 为偏航、前倾、侧倾的角度。可另给 `face` 和 `stance` 控制头部与脚下朝向。左右按角色自身，四个手脚目标为 `RWrist`、`LWrist`、`RAnkle`、`LAnkle`。脚踝位置和站姿都固定时，脚下能保持不滑。尺寸倍率 `size` 默认 1，颜色为十六进制 RGB。可选 `elbows: "relax"` 修正自由弯转带来的肘部跳变，默认保留原姿势。
-- **动作**　`events` 用 `a`、`b` 点名两只腕，`normal` 从第一只指向第二只。`point` 是希望两只手套表面共同到达的位置。默认只允许共同点移动 5 厘米，改用 `max_shift` 显式放宽。`blend` 是前后过渡帧数。事件种类有撞击、格挡、滑动、挥空、交接，分别为 `hit`、`block`、`slide`、`miss`、`handoff`。交接物宽 `width` 按米填。挥空不拉齐手套，不触发撞击声，还要检查两帧之间直线运动有没有相碰。
+- **动作**　`events` 用 `a`、`b` 点名两只腕，`normal` 从第一只指向第二只。`point` 是希望两只手套表面共同到达的位置。默认只允许共同点移动 5 厘米，改用 `max_shift` 显式放宽。`blend` 是前后过渡帧数。事件种类有撞击、格挡、滑动、挥空、交接，分别为 `hit`、`block`、`slide`、`miss`、`handoff`。交接物宽 `width` 按米填。挥空不拉齐手套，不触发撞击声。检查两帧之间直线运动有没有相碰，并淘汰会把闪避投影成重叠的机位。对接触前一格也要看清间隙时，用 `show_approach: true`。
 - **后果**　可选 [witness](STAGE_WITNESS.md) 放置悬挂物，以它的位移辨认是否擦过。三维人偶关节、签尾和视线都可单独核验。纸签摆动不表示另一人被击中。
 - **时序**　`linear`、`smooth`、`minimum_jerk` 为解析曲线，另外四种来自[180 次公开动作记录](staging/TIMING.md)。用 `pins` 保护落脚等不能晚到的姿势。`--drawings` 指定画多少张，仍按同一时钟输出。不指定时逐帧绘制。每张最多保持 `--max-hold` 格，默认 3。预算不够时会指出最低张数。三份样例在默认保持上限下分别至少需要 38、33、30 张。
 - **镜头**　[摄影选位](STAGE_CAMERA.md)中的 `cameras` 按名字列出眼点、注视点和垂直视场角。`directing.focus` 列出持续在画内的点，`axis` 可标出双方轴线，`bodies` 用线段与半径近似遮挡物。`beats` 是额外保护窗。指定 `shots` 则锁定切点并逐镜给候选，省略则按最短镜长、机位成本和切换成本排镜。错误中的拒绝原因可用来区分裁掉、挡住和切点冲突。
@@ -85,4 +85,4 @@ python tools/check_staging.py
 python tools/check_staging.py --media
 ```
 
-真实回片要先对齐画幅、裁切、帧率、长度和切点。检测器从本地可信 ONNX 读姿态，另需 OpenCV 和 ONNX Runtime。也可直接提供含 `fps`、`width`、`height` 与逐帧 `poses` 的 COCO-18 文件。时差在每镜内估计，保留原始值。对齐不改视频，身份或证据不够时回到原片。看不见完整人体的镜头，先看物件反应。[实际检测范围和误判案例](STAGE_DETECT.md)列出适用边界。
+真实回片要先对齐画幅、裁切、帧率、长度和切点。检测器从本地可信 ONNX 读姿态，另需 OpenCV 和 ONNX Runtime。也可直接提供含 `fps`、`width`、`height` 与逐帧 `poses` 的 COCO-18 文件。打开 [回片核对页](POSE_SHEET.md) 所述的 `out/inspection/review.html`，从每个事件跳到邻帧。时差在每镜内估计，保留原始值。对齐不改视频，身份或证据不够时回到原片。看不见完整人体的镜头，先看物件反应。[实际检测范围和误判案例](STAGE_DETECT.md)列出适用边界。
