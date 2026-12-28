@@ -43,7 +43,7 @@ def _decode(path, *output):
     return proc.stderr
 
 
-def count_frames(path, fps, aspect):
+def count_frames(path, fps, aspect, *, size=None):
     # Preserve PTS at microsecond precision. A nominal fps or frame count alone
     # cannot catch a missing frame followed by a duplicated presentation time.
     aw, ah = map(int, str(aspect).split(":"))
@@ -54,6 +54,8 @@ def count_frames(path, fps, aspect):
         ordinal, pts, sn, sd, w, h = map(int, row)
         if ordinal != n or abs(pts - n * 1e6 / fps) > 100:
             raise ValueError(f"F{n} 时间戳与 {fps:g} fps 不符，请核对起点或变帧率")
+        if size is not None and (w, h) != tuple(size):
+            raise ValueError(f"F{n} size {w}x{h} != {size}")
         if (sn and sn != sd) or w * ah != h * aw:
             raise ValueError(f"F{n} 画幅 {w}×{h} 不符，请先转为方形像素并按 {aspect} 裁片")
         n += 1

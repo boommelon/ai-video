@@ -32,15 +32,27 @@ const CanvasStage = (() => {
     const dx=width/2/z, dy=height/2/z;
     return {z,cx:clip(x,dx,width-dx),cy:clip(y,dy,height-dy)};
   }
-  function create({width,height,fps,events,state,camera=()=>[],skins}) {
+  function create({width,height,fps,events,state,camera,skins,framing,matte="#000"}) {
     if(![width,height,fps].every(x=>Number.isFinite(x)&&x>0)) throw new RangeError('invalid clock or size');
+    const plan=framing===undefined ? null : freeze(structuredClone(framing));
+    if(framing!==undefined) {
+      if(camera!==undefined) throw new RangeError('choose a framing plan or lens cues');
+      if(plan?.ok!==true || plan.target?.[0]!==width || plan.target?.[1]!==height ||
+         !Array.isArray(plan.source) || plan.source.length!==2 ||
+         !plan.source.every(x=>Number.isInteger(x)&&x>0) ||
+         !Array.isArray(plan.views) || !plan.views.length ||
+         !plan.views.every(v=>v && [v.cx,v.cy,v.z].every(Number.isFinite)&&v.z>0))
+        throw new RangeError('invalid framing plan or target');
+    }
+    const cues=camera===undefined ? ()=>[] : camera;
     const track=freeze(structuredClone(events));
     const paints=Object.freeze({...skins});
     function sample(frame) {
       if(!Number.isInteger(frame)||frame<0) throw new RangeError('invalid frame');
+      if(plan && !plan.views[frame]) throw new RangeError('frame outside framing plan');
       const time=frame/fps;
       const data=freeze(state(track,time,frame));
-      const view=lens(time,camera(data,time,track),width,height);
+      const view=plan ? plan.views[frame] : lens(time,cues(data,time,track),width,height);
       return freeze({frame,time,data,view});
     }
     function paint(g,frame,skin) {
@@ -50,7 +62,17 @@ const CanvasStage = (() => {
       g.save();
       try {
         g.setTransform(g.canvas.width/width,0,0,g.canvas.height/height,0,0);
+        if(plan) {
+          g.fillStyle=matte;
+          g.fillRect(0,0,width,height);
+        }
         g.translate(width/2,height/2); g.scale(z,z); g.translate(-cx,-cy);
+        if(plan) {
+          g.beginPath();
+          g.rect(0,0,...plan.source);
+          g.clip();
+          g.beginPath();
+        }
         paints[skin](g,shot.data,shot.view);
       } finally { g.restore(); }
       return shot;
