@@ -45,6 +45,7 @@ NODES = HERE / "node_modules"
 
 sys.path.insert(0, str(HERE))
 import design_genesis as DG  # noqa: E402
+from mix_timeline import PictureEdit
 from media_tools import find_chrome, stage_outputs  # noqa: E402
 import narrative_templates as NT  # noqa: E402
 import style_packs as SP  # noqa: E402
@@ -631,7 +632,7 @@ def _audio_input(proj, ep):
     external = cfg.get("external_bgm_wav")
     chunks = (ep.get("tts") or {}).get("chunks") or []
     inputs = {name: sha256_file(HERE / name) for name in
-              ("studio.py", "build_proto_audio.py", "dialogue_duck.py", "narrative_templates.py")}
+              ("studio.py", "build_proto_audio.py", "dialogue_duck.py", "narrative_templates.py", "mix_timeline.py")}
     return sha256_json({
         "engine": inputs,
         "episode": {k: ep.get(k) for k in ("id", "title", "fps", "width", "height",
@@ -679,8 +680,9 @@ def _retire_mix(proj, previous):
     state = proj / "state.json"
     with stage_outputs([timeline, state], replace=True) as files:
         write_json(files[timeline], doc)
-        save_stage(proj, "audio", {"status": "detached", "timeline_sha": sha256_file(files[timeline])},
-                   destination=files[state])
+        record = dict(status="detached", timeline_sha=sha256_file(files[timeline]),
+                      keep_edit=previous.get("keep_edit", False))
+        save_stage(proj, "audio", record, destination=files[state])
     return {"stage": "audio", "status": "detached"}
 
 
@@ -720,16 +722,27 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
     resolved = {p.resolve() for p in targets}
     if len(resolved) != len(targets) or any(p.resolve() in resolved for p in sources):
         raise ValueError("Mix outputs must not overlap each other or project sources")
+    from edit_map import compile_edit
+    spec = proj / (ep.get("production") or {}).get("spec", "production.json")
+    linked = spec.is_file() and (proj / read_json(spec).get("timeline", "")).resolve() == outputs["timeline"].resolve()
+    picture = PictureEdit(outputs["timeline"], previous, linked=linked)
     with stage_outputs(targets, replace=True) as stage:
         timeline = _mix_episode(proj, ep, outputs, stage)
+        if picture.edit is not None:
+            original = compile_edit(picture.edit, fps=timeline["fps"])
+            timeline = picture.attach(timeline, stage[outputs["master"]], edit_frames=original["frames"])
+            current = compile_edit(timeline)
+            if current["shots"] != original["shots"]:
+                raise ValueError("Mix would change the edited shots or events")
         write_json(stage[outputs["timeline"]], timeline)
         hashes = {k: sha256_file(stage[p]) for k, p in outputs.items()}
         if hashes["master"] != hashes["public"] or inputs != _audio_input(proj, load_episode(proj)):
             raise RuntimeError("Mix inputs changed during the run. Run audio again.")
         rec = {"status": "done", "input_sha": inputs, "files": hashes, "lufs": timeline["lufs"],
                "duration_s": timeline["durationSec"], "master_sha": hashes["master"],
-               "timeline_sha": hashes["timeline"]}
+               "timeline_sha": hashes["timeline"], "keep_edit": picture.edit is not None}
         save_stage(proj, "audio", rec, destination=stage[state])
+        picture.check_unchanged()
     return {"stage": "audio", **rec}
 
 
@@ -889,6 +902,9 @@ def _src_tree_sha(proj: pathlib.Path) -> str:
     if "production" not in episode:
         config.pop("production")
     config["camera_enabled"] = camera_enabled(episode)
+    mix = load_state(proj).get("stages", {}).get("audio", {})
+    if mix.get("input_sha"):
+        config["studio_mix"] = mix["input_sha"]
     inputs = [proj / name for name in ("package.json", "tsconfig.json", "package-lock.json")]
     inputs.extend(proj.glob("remotion.config.*"))
     for tree in ("src", "public"):
@@ -933,9 +949,11 @@ def _current_render(record, source, video, sheet, dynamic):
 
 
 def _render_stale(proj, ep, stages):
-    # Legacy standalone masters may have no Studio state. Once initialized or
-    # rendered here, an MP4 alone is not evidence of a completed render.
-    if "production" not in ep and stages.keys().isdisjoint({"init", "render", "render_frames"}):
+    # A completed mix or detach also changes what a master must contain,
+    # even when an imported project never went through Studio init.
+    managed_timeline = stages.get("audio", {}).get("timeline_sha")
+    if (not managed_timeline and "production" not in ep
+            and stages.keys().isdisjoint({"init", "render", "render_frames"})):
         return False
     master = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
@@ -943,18 +961,28 @@ def _render_stale(proj, ep, stages):
     return not _current_render(stages.get("render", {}), _src_tree_sha(proj), master, sheet, dynamic)
 
 
+def _audio_issue(proj, ep, stages):
+    # No Studio receipt means the episode may use a standalone recording.
+    if "production" in ep or "tts" in stages or "audio" in stages:
+        if _changed_speech(proj, ep, stages):
+            return "Studio speech is stale. Run tts before mixing."
+        if _mix_stale(proj, ep, stages.get("audio", {})):
+            return "Studio mix is stale. Run audio before rendering."
+    return None
+
+
 def production_issue(proj, ep):
-    """Require a current Studio render and, if enabled, a matching production picture."""
+    """Validate inputs for ordinary Studio projects and queued production alike."""
     stages = load_state(proj).get("stages", {})
-    if "production" not in ep:
-        return "missing or stale Studio render" if _render_stale(proj, ep, stages) else None
-    from production import picture_issue
-    if problem := picture_issue(proj, ep):
+    if problem := _audio_issue(proj, ep, stages):
         return problem
-    if _changed_speech(proj, ep, stages) or _mix_stale(proj, ep, stages.get("audio", {})):
-        return "missing or stale speech / mix"
+    if "production" in ep:
+        from production import picture_issue
+        if problem := picture_issue(proj, ep):
+            return problem
     if _render_stale(proj, ep, stages):
-        return "missing or stale production render"
+        label = "production" if "production" in ep else "Studio"
+        return f"missing or stale {label} render"
     return None
 
 
@@ -1013,8 +1041,8 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
     out_sheet = proj / "check" / f"{sheet_name}_{ep['id']}.jpg"
     dynamic = not frames_only and camera_enabled(ep) and (proj / "src/timeline.json").is_file()
     stages = load_state(proj).get("stages", {})
-    if not frames_only and stages.get("audio") and _mix_stale(proj, ep, stages["audio"]):
-        raise ValueError("Studio mix is stale. Run audio before rendering.")
+    if not frames_only and (problem := _audio_issue(proj, ep, stages)):
+        raise ValueError(problem)
     prev = stages.get("render", {})
     if not frames_only and not force and _current_render(prev, src_sha, out_mp4, out_sheet, dynamic):
         return {"stage": "render", "status": "cached", "mp4": str(out_mp4), "sheet": str(out_sheet)}

@@ -33,6 +33,8 @@ def main() -> int:
         # Discovery imports optional packages (including NumPy) even with -p.
         [py, "_lib/test_trend_radar.py"],
         [py, "_lib/test_studio_cache.py"],
+        [py, "_lib/test_research_gate.py"],
+        [py, "_lib/test_output_recovery.py"],
         [py, "_lib/test_edit_map.py"],
         [py, "_lib/test_recut.py"],
         [py, "_lib/test_captions.py"],

@@ -5,15 +5,14 @@ For the motion-driven, score-free version with six checked cues use foley.py.
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from check import BEATS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "_lib"))
 from audit_v3 import audio_checks
+from media_tools import stage_outputs
 from canvas_delivery import export_pair, inspect_file, normalize_mix, run
 
 N, FPS = BEATS["frames"], BEATS["fps"]
@@ -67,11 +66,9 @@ def finish(stem, mix, *, replace=False):
     for path in outputs:
         if path.resolve() in {video.resolve(), mix.resolve()}:
             raise ValueError(f"output overlaps input: {path}")
-        if path.is_symlink() or (path.exists() and not (replace and path.is_file())):
-            raise ValueError(f"output exists or unsafe: {path}")
 
-    with TemporaryDirectory(dir=".") as temp:
-        folder = Path(temp)
+    with stage_outputs(outputs, replace=replace) as files:
+        folder = files[outputs[0]].parent
         if hd:
             rows = export_pair(video, mix, folder / "master.mp4", folder / "preview.mp4", N, FPS)
             run(
@@ -115,13 +112,8 @@ def finish(stem, mix, *, replace=False):
                 ),
                 encoding="utf-8",
             )
-        for dest in outputs:
-            if replace:
-                (folder / dest).replace(dest)
-            else:
-                os.link(folder / dest, dest)
-        for name, row in rows.items():
-            print(Path(name).name, row["lufs"], row["tp"], row["bytes"])
+    for name, row in rows.items():
+        print(Path(name).name, row["lufs"], row["tp"], row["bytes"])
 
 
 def main():

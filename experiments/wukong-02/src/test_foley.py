@@ -101,6 +101,30 @@ class FoleyTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "new take"):
                 foley.build(trace, out)
 
+    def test_locked_preview_preserves_entire_hd_delivery(self):
+        import export
+        from contextlib import chdir
+        from unittest.mock import patch
+        names = ["master.mp4","master-level.json","preview.mp4","preview-level.json",
+                 "preview.mp3","control.mp4"]
+        move = Path.replace
+        def fail(src,dst):
+            if dst == Path("preview.mp4"):
+                raise PermissionError("locked")
+            return move(src,dst)
+        def pair(video,mix,master,preview,*args):
+            for path in (master,preview):
+                path.write_bytes(b"new")
+            return {str(p):dict(lufs=-14,tp=-2,bytes=3) for p in (master,preview)}
+        with TemporaryDirectory() as folder, chdir(folder):
+            for n in names:
+                Path(n).write_bytes(b"old")
+            with (patch.object(export, "export_pair", pair),
+                  patch.object(export, "run", lambda *a: Path(a[-1]).write_bytes(b"new")),
+                  patch.object(Path, "replace", fail), self.assertRaises(PermissionError)):
+                export.finish("hd",Path("fixture.wav"),replace=True)
+            self.assertEqual([Path(n).read_bytes() for n in names],[b"old"]*6)
+
     @unittest.skipUnless(os.getenv("TEST_FULL_CUT") == "1", "real dual export")
     def test_pair_and_short_draft(self):
         with TemporaryDirectory(prefix="动作 02 ") as d:
