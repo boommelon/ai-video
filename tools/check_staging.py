@@ -9,7 +9,7 @@ import unittest
 BASIC = (
     "action_direction", "bend_path", "gesture_timing", "motion_evidence", "pair_motion",
     "perception_evidence", "pose_compare", "pose_sheet", "stage_bundle", "stage_camera", "stage_cli",
-    "stage_witness", "take_study",
+    "stage_witness", "take_study", "visual_import",
 )
 MEDIA = ("blocking_map", "impact_sound", "motion_trails", "reference_board", "stage_view", "stage_detect")
 
