@@ -2,6 +2,15 @@
 
 现在可以从两类输入开始。已有分镜用 `board`，解说、对白、按帧切片或 Vibe 节拍表用 `timeline`。制作记录归项目，生成方式归镜头。机位、叠层、配音、字幕和封面能分别改动。已有工程不会自动切换制作方式。
 
+## 从已有素材继续
+
+| 需要 | 入口 | 审核与复用 |
+| --- | --- | --- |
+| 收到已审预演，想调中间一镜 | [预演交接](VIBE_BRIDGE.md) | 送审时保留文件和清单两项摘要。旧回执重新审核后再交接。试剪独立保留原片。 |
+| 台词顺序变了 | [按句重剪](RECUT.md) | 原速同步移动声音、画面和字幕，不消耗生成次数。 |
+| 横转竖后运动主体出界 | [跟踪取景](FRAMING.md) | 每镜给一次初始框，遇到遮挡或相似细节先停下来标注。 |
+| 对白太长或与音效冲突 | [字幕分页](CAPTIONS.md) | 保留原句时码，报告哪些分页用了估时、哪些页面可能来不及读。 |
+
 ## 为什么先拆这几处
 
 | 观察依据 | 原流程的缺口 | 选择、成本与适用范围 |
@@ -115,7 +124,7 @@ python _lib/studio.py P edit-map --timeline src/timeline.json --states states.js
 python _lib/studio.py P captions --timeline src/timeline.json --sounds sounds.json --out out/captions.vtt
 ```
 
-- `edit-map` 接受 `segments`、`cuts`、带时码或帧边界的 `shots`、Vibe 分镜节拍。镜号用于对照平移、时长变化、镜内事件、文字和字幕时机。旧 003 专用的 start/end 格式不在适配范围。A 线场景用实际首次显示帧，Vibe 预览逐镜取整，常规秒数分镜按累计边界取整。
+- `edit-map` 接受 `segments`、`cuts`、带时码或帧边界的 `shots`、Vibe 分镜节拍。镜号用于对照平移、时长变化、镜内事件、文字和字幕时机。旧 003 的逐词格式按原工程时钟还原为整句和场景。A 线场景用实际首次显示帧，Vibe 预览逐镜取整，常规秒数分镜按累计边界取整。
 - 连续性记录如 `{"a":{"位置":{"in":"左","out":"左"}},"c":{"位置":{"in":"右","reason":"已过街"}}}`。中间的空镜不清除已知状态。未说明的差异会指向两侧帧，作者仍需判断是否合理。
 - 本地观看数据格式为 `{"timeline_sha256":"上一步返回的摘要","buckets":[{"start":0,"end":30,"ratio":1.05}]}`。帧区间必须有序且不重叠。根据 [YouTube 指标定义](https://developers.google.com/youtube/analytics/metrics)，存在重看时相对播放量可能高于 1。跨镜保留所有候选镜号，缺段不插值，换版拒绝套用旧数据。未自动抓取任何平台数据。
 - 字幕沿用 `cues`、`subtitles` 或 `dialogue`。可选音效表如 `[{"event":"click","duration_s":0.4,"text":"按键声"}]`，引用时间线 `events.click`。也可显式写秒数 `t0,t1,text`。输出为独立 WebVTT，播放器或平台需另行加载。
@@ -133,3 +142,9 @@ python _lib/studio.py P captions --timeline src/timeline.json --sounds sounds.js
 | 语音传输截断、改稿或审计中换源 | 残缺文件、错版回执进入下游 | [语音](../_lib/test_speech_batch.py)用本地传输替身。[交付](../_lib/test_studio_delivery.py)用临时文件复现换源、失效及回滚，未操作真实账号。 |
 
 运行 `python tools/check.py` 可做标准库检查。在[扩展依赖](../CONTRIBUTING.md)环境中运行 `python tools/check.py --extended` 加入临时校准素材和本地编解码。测试不产生可发布作品。没有联网推理、真实音色与最终观众数据时，不能据此推断模型的有效成片率。
+
+## 恢复与审片失败时
+
+- Canvas 的 `resume` 只补缺。缺审计时若已有母版、预览或将写入的其他交付物，先停止。即使另一进程在编码期间新建交付文件，恢复也不能替换它。检查旧文件后再决定是否显式重建。详见[恢复说明](TECH_TOOLS.md#canvas-中断恢复)。
+- Studio 初始化的工程须有匹配的整片渲染回执。编码、抽帧或保存失败后，孤立 MP4 不会让 `next`、直接审计或草稿预检跳过渲染。独立导入且从未由 Studio 管理渲染的旧母版仍可单独审计。
+- 普通视觉审片要求抽到所有指定帧。先按实际画面计数，按显示帧序抽取并记录原时间戳。过短的素材需调小 `--frames`。任意步骤失败时不发布本次拼图与报告。旧文件如存在，仍是一套旧结果。核对 `visual_review.json` 的 `video_sha256`、`timeline_sha256` 与 `sheet_sha256` 后再使用。Studio 和动作审片也按原始帧序抽图，时钟与计划不符会停止。

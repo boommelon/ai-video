@@ -14,16 +14,19 @@ cd ai-video
 python tools/check.py
 ```
 
-默认运行十九组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+默认运行二十组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
 
 ## 共享制作入口
 
 [调研依据、迁移与命令](docs/INFRA.md) · [生成能力与参考](docs/GENERATION_PLAN.md) · [跨画幅构图](docs/FRAMING.md) · [语音批次](docs/SPEECH_BATCH.md)
 
+[按台词或镜号重剪](docs/RECUT.md) · [从已审预演接入试剪](docs/VIBE_BRIDGE.md) · [横竖版字幕](docs/CAPTIONS.md)
+
 已有工程可先只读查看剪辑。需要按镜头分工时再初始化制作配置，登记实际后端能力和素材。领取、退回、修正入点、合片均在本地执行，不自动调用生成服务。
 
 ```sh
 python _lib/studio.py 010-whiteboard-euler edit-map --timeline src/timeline.json
+python _lib/studio.py 010-whiteboard-euler recut --cues c3 c1 c2
 python _lib/studio.py . production --help
 ```
 
