@@ -1,8 +1,24 @@
-function init(w,h){
- scene=new T.Scene();cam=new T.PerspectiveCamera(52,w/h,.04,480)
+let blocking=false, followRetreat=false
+function init(w,h,options={}){
  renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(w,h)
  let gl=renderer.getContext(),dbg=gl.getExtension('WEBGL_debug_renderer_info');if(dbg)console.log(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
- optics(w,h);environment();hero=fighter();scene.add(hero.root)
+ if(!options.blocking)optics(w,h)
+ initStage(w,h,options)
+}
+// The browser and the offline motion check build and pose the same scene.
+function initStage(w,h,options={}){
+ blocking=!!options.blocking;followRetreat=!!options.followRetreat
+ scene=new T.Scene();cam=new T.PerspectiveCamera(52,w/h,.04,480)
+ if(blocking){
+  // Reuse the exact two rigs, lens and animation. Omit even the construction
+  // of the crowd, debris, background and postprocessing pass.
+  scene.background=new T.Color(0xc2d3dc)
+  scene.add(new T.HemisphereLight(0xfff5de,0x557599,1.9))
+  let key=new T.DirectionalLight(0xfff0de,2.2);key.position.set(-3,6,4);scene.add(key)
+  palm()
+ }else environment()
+ hero=fighter();scene.add(hero.root)
+ if(blocking)return
  for(let k=0;k<6;k++){
   let a=fighter(true),parts=[]
   a.root.traverse(o=>{if(o.isMesh){
@@ -50,11 +66,12 @@ function mass(t,x){
  for(let [,m] of parts)m.instanceMatrix.needsUpdate=true
  })
 }
-function draw(f){
+function stageFrame(f){
  let t=f/24,u=t-4.5,v=max(0,t-5.125),push=1.55*ease(4.5,4.69,t)+.27*ease(4.69,4.93,t)-4.7*ease(4.96,5.28,t)+2.24*ease(5.31,6.35,t)
  hand.position.x=push+5*(1-ease(1,4.42,t))
  fingers.forEach((p,i)=>{p.rotation.x=(i-1.5)*(.095+.22*ease(1.5,4.4,t));p.rotation.z=.23-.46*ease(.6,3.84,t)-.37*ease(4.5,4.8,t)+.74*ease(5.11,5.48,t)})
- giant.pose(t);hero.pose(t)
+ if(!blocking)giant.pose(t)
+ hero.pose(t)
  let b=sat((t-1.5)/3),x=-43+40.35*(b+.095*sin(PI*b*2))+push-29*v,y=9.94-.11*ease(0,.86,t)-.28*ease(.86,1.29,t)+.39*ease(1.29,1.5,t)+2.96*b+5.4*sin(PI*b)+v*7-6*v*v,z=1.7*sin(b*PI*2)
  let br=ease(4.5,4.62,t)*(1-ease(4.62,4.94,t)),back=ease(4.94,5.12,t)
  // Pivot the hips around the anchored grip during compression.
@@ -88,7 +105,9 @@ function draw(f){
  let dt=u-[0,.073,.625][i],sz=.1+dt*(i===2?22:14)
  m.visible=dt>=0&&dt<1.94;m.position.x=i<2?push-.09-dt*1.4:-max(0,dt-.69)*60;m.scale.setScalar(sz);m.material.opacity=sat(1-dt/(i===2?2:.51))
  })
- flash.position.set(push-.8,14,0);flash.intensity=u<0?0:14*exp(-u*16)+6*exp(-abs(t-5.125)*20)
+ if(!blocking){
+  flash.position.set(push-.8,14,0);flash.intensity=u<0?0:14*exp(-u*16)+6*exp(-abs(t-5.125)*20)
+ }
  let c,l,roll=0,fov=55
  if(t<1.5){
  let a=ease(0,1.68,t)
@@ -100,12 +119,26 @@ function draw(f){
  let a=ease(3.5,4.52,t),k=ease(5.13,5.56,t),n=u<0?0:exp(-u*13)*sin(u*55)
  c=V(x-2.36+.61*a-2*k-.77*push*a,y-.88+.6*a+n*.21,z+4.8+2.95*a+2*k)
  l=V(x-.1+1.46*a-.76*k-.245*push*a-.48*sin(PI*a),y+.65+.23*sin(PI*a)-.64*br,z);fov=53+11*sin(PI*a)+n*4;roll=-.15*(1-a)-.034*n
+ // Leave room for the far end of the backswing. Return to the original aim at contact.
+ l.x-=.40*ease(3.94,4.23,t)*(1-ease(4.30,4.50,t))
  }else{
  let a=ease(5.5,7.87,t)
  c=V(-65-31*a,12-7*a,9+2*a);l=V(-4-15*a,19-11*a,0);fov=53+3*a;roll=.056-.128*a
  }
+ if(followRetreat&&t>=3.5&&t<5.5){
+  let exit=ease(5.0,5.29,t)
+  l.x-=1.94*exit;l.y+=.27*exit
+  c.z+=.54*sin(ease(3.5,4.5,t)*PI);c.y+=.84*exit;fov+=8.2*exit
+ }
  cam.position.copy(c);cam.fov=fov;cam.lookAt(l);cam.rotateZ(roll);cam.updateProjectionMatrix()
- sky.position.copy(c);finish(t)
+ if(!blocking)sky.position.copy(c)
+ cam.updateMatrixWorld()
  let pt=hero.tip.getWorldPosition(V()),hp=hand.worldToLocal(pt.clone())
- return {frame:renderer.domElement.toDataURL('image/jpeg',.969),f,tip:pt.toArray(),local:hp.toArray(),screen:pt.project(cam).toArray(),camera:c.toArray(),look:l.toArray(),roll,fov}
+ return {f,tip:pt.toArray(),local:hp.toArray(),screen:pt.project(cam).toArray(),camera:c.toArray(),look:l.toArray(),roll,fov}
+}
+function draw(f,lossless=false){
+ const state=stageFrame(f)
+ if(blocking)renderer.render(scene,cam)
+ else finish(f/24)
+ return {frame:renderer.domElement.toDataURL(lossless?'image/png':'image/jpeg',.969),...state}
 }
