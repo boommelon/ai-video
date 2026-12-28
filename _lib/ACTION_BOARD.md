@@ -52,3 +52,34 @@ python _lib/visual_review.py movie.mp4 --out-dir proof/poses --shotlist referenc
 ```
 
 每个动作镜头输出一张横排四格图，对应起势、接触、受力、收势。保留画幅，帧号在图外。两项若计划同帧，会使用同一张原画。`action_review.json` 列出全片采样帧和各镜头原计划，可据此逐项核对。抽帧使用解码顺序和原始呈现时间戳，目标帧缺失或时钟不合会中止。抽到画面并不能证明动作发生。要进一步判断快一帧或慢一帧，请在原片上检查相邻帧。本模式不把同帧受力当作重复轮播。普通等距抽检仍用不带 `--shotlist` 的命令。
+
+## 从多个候选剪出一段能接上的交锋
+
+[连续性剪辑研究](https://team.inria.fr/imagine/files/2014/11/continuitystyle.pdf)把镜内质量和相邻镜头的衔接放在一起优化。这里固定剧本、镜长和接触时刻。动作是否可读、人物是否一致由审片人判断，程序只按其标注寻找能完整接上的剪法。
+
+用点铃示例，在同一个工作目录准备有权使用的原片。每条候选单独一个文件，与分镜相同的画幅、方形像素、恒定帧率、首帧时间为零。下面假定已经按本文开头生成 `bell.json`。选片需要 FFmpeg，抽图还需 Pillow、NumPy。输出文件与目录使用新名字。
+
+```sh
+python _lib/action_select.py bell.json --draft takes.json --take S02 raw/a.mp4 --take S02 raw/b.mp4 --take S03 raw/c.mp4
+```
+
+1. 逐条看原片，在 `takes.json` 填审片人代号 `reviewer`、能复核的画面依据 `note` 和 `readability`。可用的候选按看清攻防的程度给 1–5 整数分，无法采用填 0，写明首次误读的帧和原因。四个 `beats` 填原片帧号，从零开始。看不到动作就留空，不能拿计划位置代填。
+2. 运行下方第一条命令。它会先按接触点算出裁切窗口，检查起势和收势都在窗内，再抽出首帧、起势、接触、受力、收势、末帧。图按候选登记顺序从 `take_001.jpg` 编号。尚未标记切点时会提示复看哪一帧并以状态码 2 退出。
+3. 复核相邻动作镜的切点。把实际帧号填入 `exit.frame`、`entry.frame`，按画面分别填写两侧的 `state`。例如 S02 窗口是原片 [5,125)，就看 F124，而非收势或原片最后一帧。分镜中 `action.match_next` 列出须一致的项目，省略时用「接续姿势」。标签去掉首尾空白后逐字比较，事前统一「左、右」「内扣、外翻」等词汇。缺项或帧号不对的候选不参加选片。
+4. 跑第二条命令并连看无声连排。第三条复核新计划，原始分镜保留。重新剪辑后，用 `selected.json` 作为上节 `visual_review.py --shotlist` 的输入检查完整成片。
+
+```sh
+python _lib/action_select.py bell.json --reviews takes.json --sheets proof/takes
+python _lib/action_select.py bell.json --reviews takes.json --out selected.json --rehearsal proof/run
+python _lib/shotlist_gate.py --validate selected.json --strict
+```
+
+程序重新核对原片内容和分镜指纹，解码检查逐帧时间戳及画幅。原片接触帧减去计划的镜内接触帧就是截取起点。截完沿用原速，不够长就报告片头或片尾缺几帧。新计划与审片表放在同一目录，原片路径相对该目录。动作镜保留源区间、文件指纹及 `take_review`，四个镜内目标改为实标位置。其余镜头不改。
+
+**为什么没有选单镜最高分**　测试里给 S02 两个候选分别标 5 分、4 分。5 分版末帧手腕外翻，只接得上 S03 的 2 分版。4 分版手腕内扣，能接 S03 的 5 分版。动态规划选总分 9 的组合。同分优先选姿势与分镜累计帧差更小的组合。这里的分数是测试输入。
+
+**怎样决定返工位置**　`rejected` 列出单条候选缺证据、动作顺序不对、截掉姿势等问题。`conflicts` 给出衔接失败的两侧文件、确切帧和不同的姿势，便于取前镜末帧作下次生成参考。`missing` 和 `missing_prompts` 列出没有可用候选的动作镜及原分镜提示。无完整路径时不写选片结果或连排。换原片或改计划后重新登记受影响的素材，每次均须据实复看。
+
+**怎样核对连排**　`--rehearsal` 只剪选中的动作，按非动作镜头拆段，长边至多 640 像素，无声。每段编码后重验帧数和时钟。`rehearsal.json` 的 `output_start` 加上 `local_beats` 中的帧号即全片位置。`complete` 只表示每个动作镜都有可衔接的候选，不涉及其他镜头、听感、正式审核或发布许可。审片人的身份、观察是否准确都需制作方核实。
+
+运行 `python _lib/test_action_select.py` 可在临时目录复测。媒体测试用每帧灰阶不同的校准片，逐帧比较入片的 264 帧。两次白帧在连排 F48、F151，对应全片 F108、F211。没有 FFmpeg 时跳过媒体测试。

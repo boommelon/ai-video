@@ -51,6 +51,15 @@ def _text(value, key):
     return value.strip()
 
 
+def check_beat_frame(frame, phase, previous, count):
+    """The same ordering applies to planned and observed poses."""
+    if type(frame) is not int or not 0 <= frame < count:
+        raise ValueError(f"beats.{phase}.frame must be an integer in [0, {count})")
+    # A block can react on the exact contact frame.
+    if frame < previous or (frame == previous and phase != "reaction"):
+        raise ValueError(f"beats.{phase}.frame out of order")
+
+
 def _shot(shot, start, stop, fps, style):
     action = shot["action"]
     if not isinstance(action, dict):
@@ -82,11 +91,7 @@ def _shot(shot, start, stop, fps, style):
         if not isinstance(beat, dict):
             raise ValueError(f"{key} must contain frame and visible")
         frame = beat.get("frame")
-        if type(frame) is not int or not 0 <= frame < stop - start:
-            raise ValueError(f"{key}.frame must be an integer in [0, {stop - start})")
-        # A block can react on the exact contact frame.
-        if frame < previous or (frame == previous and phase != "reaction"):
-            raise ValueError(f"{key}.frame out of order")
+        check_beat_frame(frame, phase, previous, stop - start)
         previous = frame
         visible = _text(beat.get("visible"), f"{key}.visible")
         lines.append(f"约{frame / fps:.3f}秒{label}，{visible}")
@@ -94,6 +99,16 @@ def _shot(shot, start, stop, fps, style):
 
     if "continuity" in action:
         lines.append(_text(action["continuity"], "continuity"))
+    if "match_next" in action:
+        keys = action["match_next"]
+        if (
+            not isinstance(keys, list)
+            or not keys
+            or any(not isinstance(k, str) or not k or k.strip() != k for k in keys)
+            or len(set(keys)) != len(keys)
+        ):
+            raise ValueError("match_next needs distinct, non-empty continuity labels")
+        lines.append(f"末帧与下镜保持{'、'.join(keys)}一致")
     if shot.get("keyframe_ref"):
         lines.append(f"关键帧参照{shot['keyframe_ref']}")
     refs = action.get("references", {})
