@@ -10,9 +10,31 @@ function mesh(p,geo,c,x,y,z,a=1,b=a,d=a){
 const light=c=>new T.MeshBasicMaterial({color:c})
 const gold=0xe99b37,lit=light(0xffed9d),jade=0x174052,stone=0xb9c5bb,coal=0x142435
 function ring(p,x,y,z,rad,thick,c){let m=mesh(p,new T.TorusGeometry(rad,thick,6,80),c,x,y,z);m.rotation.y=PI/2;return m}
+// Keep the local origin on the cap. Displace the outer palm and wrist back
+// from that origin so the centre yields locally before the whole hand moves.
+let plate,restPalm
+function compressPalm(depth) {
+ if(plate.userData.depth===depth)return
+ plate.userData.depth=depth
+ const pos=plate.geometry.attributes.position
+ for(let i=0;i<pos.count;i++){
+  const {x,weight}=restPalm[i]
+  pos.setX(i,x-depth*weight/plate.scale.x)
+ }
+ pos.needsUpdate=true
+ plate.geometry.computeVertexNormals()
+ for(const part of hand.children){
+  if(part!==plate)part.position.x=(part.userData.restX??=part.position.x)-depth
+ }
+}
 function palm(){
  hand=group(scene,0,14,0)
- mesh(hand,orb,gold,2.35,0,0,2.35,6.5,5.55)
+ plate=mesh(hand,new T.SphereGeometry(1,96,80),gold,2.35,0,0,2.35,6.5,5.55)
+ const pos=plate.geometry.attributes.position
+ restPalm=Array.from({length:pos.count},(_,i)=>{
+  const x=pos.getX(i),y=pos.getY(i)*6.5,z=pos.getZ(i)*5.55
+  return {x,weight:x>=0?1:1-exp(-(y*y+z*z)*1.8)}
+ })
  mesh(hand,orb,gold,3,-4,0,2.3,3.9,4.5)
  for(let i=0;i<4;i++){
  let f=group(hand,2,3.05,i*2.48-3.72);fingers.push(f)
@@ -68,14 +90,14 @@ function gate(x,scale,time){
  }
 }
 function environment(){
- scene.background=new T.Color(0x86b3b8);scene.fog=new T.FogExp2(0x669fa8,.0061)
+ scene.background=new T.Color(0x86b3b8);scene.fog=new T.FogExp2(0x60879b,.0074)
  sky=mesh(scene,new T.SphereGeometry(370,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v;void main(){float a=normalize(v).y; vec3 c=mix(vec3(.84,.91,.83),vec3(.009,.066,.092),smoothstep(-.08,.47,a)); c=mix(c,vec3(.003,.012,.046),smoothstep(.38,.95,a));gl_FragColor=vec4(c,1.);}' }),0,0,0)
- scene.add(new T.HemisphereLight(0xfff5de,0x557599,1.7))
+ scene.add(new T.HemisphereLight(0xfff5de,0x557599,1.53))
  let sun=new T.DirectionalLight(0xffdda0,2.3);sun.position.set(-23,40,-18);scene.add(sun)
  let rim=new T.DirectionalLight(0xb8eaff,1.3);rim.position.set(5,3,-4);scene.add(rim)
  giant=window.buddha?buddha():{root:new T.Group,pose:()=>{}}
  giant.root.position.x=42;scene.add(giant.root);palm()
- gate(-10,1.05,6);gate(-32,.93,6.375);gate(-56,.85,6.75)
+ gates.forEach(([x,s],i)=>gate(x,s,beats.gates[i]/beats.fps))
  for(let i=0;i<60;i++){
  let x=r(-68,120),z=(i%2?1:-1)*r(18,83),y=r(-5,30),a=r(1.4,4.4)
  let g=group(scene,x,y,z);mesh(g,cyl,0x527581,0,-25,0,a,50,a)
@@ -83,20 +105,23 @@ function environment(){
  }
  for(let i=0;i<470;i++){
  let x=r(-95,130),z=r(-126,126),y=r(-21,-10)+abs(z)*.39,a=r(4,15)
- let m=mesh(scene,new T.IcosahedronGeometry(1,1),[0xacc5ca,0xc5d9d5,0x7797aa,0xf3efe1][i%4],x,y,z,a,a*.56,a*1.3)
- clouds.push({m,x,y,z})
+ let m=mesh(scene,new T.IcosahedronGeometry(1,1),[0xacc5ca,0xc5d9d5,0x7797aa,0xf3efe1][i%4],x,y-2,z,a*1.32,a*.35,a*1.3)
+ clouds.push({m,x,y:y-2,z})
  }
  let pad=group(scene,-43,9,0)
  for(let i=0;i<5;i++)mesh(pad,cyl,i===1?gold:stone,0,-i*.29-.15,0,3.3-i*.22,.30,3.3-i*.22)
  mesh(pad,cyl,jade,0,-17,0,2.22,31,2.22)
  for(let i=0;i<3;i++){let m=ring(scene,0,14,0,1,.009,light(i===1?0xff972f:0xfff0ac));m.material.transparent=true;rings.push(m)}
  for(let i=0;i<590;i++){
- let a=r(0,PI*2),sz=i<200?r(.009,.04):r(.05,.52),st=i<200?4.5+r(0,.08):i<270?1.5:r(6,6.88)
- let org=st<2?V(-43,9,0):st<6?V(0,14,0):V([-10,-32,-56][Math.floor((st-6)/.31)],r(3,11),r(-10,10))
+ const index=i%gates.length
+ let a=r(0,PI*2),sz=i<200?r(.009,.04):r(.05,.52)
+ const st=i<200?beats.contact/beats.fps+r(0,.08):i<270?beats.launch/beats.fps:
+    beats.gates[index]/beats.fps+(i<273?0:r(0,.28))
+ let org=st<2?V(-43,9,0):st<6?V(0,14,0):V(gates[index][0],r(3,11),r(-10,10))
  let v=V(-r(1,18),sin(a)*r(3,22),cos(a)*r(5,23))
  let m=mesh(scene,i<64?box:rock,i<64?lit:i%2?stone:jade,0,0,0,sz*(i<64?8:1),sz,sz*.65)
  m.quaternion.setFromUnitVectors(V(1,0,0),v.clone().normalize())
- shards.push({m,org,v,st,i})
+ m.userData.particle=true;shards.push({m,org,v,st,i})
  }
  flash=new T.PointLight(0xffcf72,0,19);scene.add(flash)
 }
@@ -107,23 +132,26 @@ function optics(w,h){
  target.texture.colorSpace=T.SRGBColorSpace
  flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
  post=new T.Scene()
- vars={tex:{value:target.texture},px:{value:new T.Vector2(1/w,1/h)},focus:{value:new T.Vector2()},time:{value:0}}
+ vars={tex:{value:target.texture},px:{value:new T.Vector2(1/w,1/h)},focus:{value:new T.Vector2()},time:{value:0},hit:{value:beats.contact/beats.fps},off:{value:beats.release/beats.fps}}
  post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:vars,
  vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
  fragmentShader:`
  varying vec2 st;
- uniform sampler2D tex;uniform vec2 px,focus;uniform float time;
+ uniform sampler2D tex;uniform vec2 px,focus;uniform float time,hit,off;
  float luminance(vec3 x){return dot(x,vec3(.26,.61,.13));}
  float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.0058388))));}
  void main(){
  vec2 asp=vec2(.5625,1.);
  vec2 v=(st-focus)*asp;float rad=length(v);
- float dt=time-4.5;
+ float dt=time-hit;
  float wave=dt>0.?exp(-abs(rad-dt*1.69)*55.)+.68*exp(-abs(rad-dt*1.22)*94.):0.;
  if(time>=5.5)wave=exp(-abs(rad-(time-5.13)*.5)*57.);
- vec2 uv=st+normalize(v+.00001)*wave*.019/asp;
+ // Spare the contact and the near-horizontal staff from refraction.
+ float protect=smoothstep(.024,.09,abs(v.y-.16*v.x)) + smoothstep(-.015,.05,v.x);
+ wave*=smoothstep(.05,.115,rad)*min(1.,protect);
+ vec2 uv=st+normalize(v+.00001)*wave*.009/asp;
  vec3 c=texture2D(tex,uv).rgb;
- vec2 h=vec2(max(.00125,px.x),0.);
+ vec2 h=vec2(max(.0016,px.x),0.);
  float edge=length(c-texture2D(tex,uv+h).rgb)+length(c-texture2D(tex,uv+h.yx*.56).rgb);
  vec3 lit=vec3(0.);
  for(int i=0;i<10;i++){
@@ -133,12 +161,31 @@ function optics(w,h){
  }
  c=c*mix(vec3(.68,.92,1.16),vec3(1.17,1.03,.88),smoothstep(.16,.85,c.r));
  c+=lit+wave*vec3(.15,.116,.072);
- c*=1.-.37*smoothstep(.17,.8,edge);
+ // Ink the darker side of silhouettes. Soft clouds stay low contrast.
+ float ink=smoothstep(.14,.68,edge)*(1.-smoothstep(.18,.68,luminance(c)));
+ c=mix(c,vec3(.012,.008,.024),.78*ink);
  c=mix(vec3(luminance(c)),c,1.14);
  c+=max(0.,.042-luminance(c))*vec3(.02,.45,.62);
  vec2 center=st-.5;
  c*=1.04-.91*dot(center,center);
- if(dt>=0.&&dt<.061) c=mix(c,vec3(1.,.82,.34)*step(.42,luminance(c)),.48);
+ // A short white-hot star opens across the palm. A negative-space wedge
+ // along the staff keeps the end cap and the attacking arm legible.
+ if(time>=hit && time<off+.16) {
+   float k=(time<off?dt:time-off)*24.;
+   float a=atan(v.y,v.x)+.16*sin(3.*atan(v.y,v.x))+(time>=off?.31:0.);
+   float r=rad/(.75+.45*abs(sin(a)));
+   float shaft=mix(smoothstep(.014,.065,abs(v.y-.16*v.x)),1.,smoothstep(-.025,.015,v.x));
+   shaft*=smoothstep(.006,.023,rad);
+   float spokes=pow(max(0.,cos(7.*a-.83)),18.)+.48*pow(max(0.,cos(13.*a+1.7)),14.);
+   float len=(.038+.155*spokes)*(1.+k*.19);
+   float star=(1.-smoothstep(.78*len,len,r))*exp(-.69*k);
+   float sparks=pow(max(0.,cos(33.*a+.3)),7.)*hash(vec2(floor(a*41.),.7));
+   float spray=smoothstep(.025,.06,r)*max(0.,1.-abs(r-.055-k*.049)*10.)*sparks*exp(-.62*k);
+   float glow=exp(-rad*24.-.6*k);
+   vec3 color=time<off?vec3(1.,.70,.18):vec3(.05,.72,1.);
+   c*=1.-.39*exp(-1.1*k);
+   c+=min(1.,shaft)*(color*(.58*glow+spray*1.65)+mix(color,vec3(1.),.44)*star*1.8);
+ }
  if(time>1.49&&time<3.45){
  float angle=atan(center.y,center.x);
  float streak=pow(hash(vec2(floor(angle*237.),floor(time*12.))),26.);
