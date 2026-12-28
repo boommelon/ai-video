@@ -11,9 +11,6 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-if os.name == "nt" and not os.environ.get("FFMPEG"):
-    from imageio_ffmpeg import get_ffmpeg_exe
-    os.environ["FFMPEG"] = get_ffmpeg_exe()
 import audit_v3 as audit
 from canvas_audio import SR
 
@@ -155,6 +152,36 @@ def check_pair(master, preview, path, n, fps, size):
     require(master['audio'] == preview['audio'], 'AAC tracks differ')
 
 
+def compare_picture(master, preview, n, fps, size):
+    """Catch missing impact frames and wrong cuts despite matching PTS and AAC.
+
+    Packet timestamps are checked separately. Decode in presentation order,
+    assign each frame its ordinal, and never extend a shorter decode. FFmpeg
+    emits one small statistics row per frame instead of piping raw 1080p video.
+    """
+    w, h = repeat_size(*size)
+    scale = f'scale={w}:{h}:flags=area,format=yuv444p,settb=1/{fps},setpts=N'
+    graph = (f'[0:v:0]{scale}[m];[1:v:0]{scale}[p];'
+             '[m][p]psnr=stats_file=-:shortest=1:repeatlast=0[compared]')
+    log = run('-v', 'error', '-xerror', '-i', master, '-threads', 1, '-i', preview,
+              '-filter_complex_threads', 1, '-filter_complex', graph,
+              '-map', '[compared]', '-f', 'null', '-').stdout.decode().splitlines()
+    require(len(log) == n, f'compared {len(log)} decoded frames, expected {n}')
+    # Compare each plane so an isolated hue change cannot hide behind equal luma.
+    # This coarse tolerance allows compression noise. Tiny details still need review.
+    limit = 16
+    worst, index = -1., 0
+    for i, line in enumerate(log):
+        stats = dict(token.split(':', 1) for token in line.split())
+        require(int(stats['n']) == i+1, f'missing picture statistics at frame {i}')
+        error = max(float(stats['mse_'+c]) for c in 'yuv') ** .5
+        require(error <= limit, f'preview picture differs at frame {i} '
+                f'({i/fps:.3f}s, channel RMSE {error:.2f} > {limit})')
+        if error > worst:
+            worst, index = error, i
+    return dict(frames=n, size=[w, h], max_rmse=round(worst, 3), worst_frame=index, limit=limit)
+
+
 def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40,
                 reference=None, saved_rows=None):
     """Read-only checks for any renderer. Offline master fallback only for legacy reports."""
@@ -166,9 +193,10 @@ def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40
     ref = decode(reference) if reference is not None and times else None
     digest = fingerprint(reference) if ref is not None else None
     rows = {}
+    offline = saved_rows is not None and not Path(master).exists()
     for name in (master, preview):
         path = Path(name)
-        if saved_rows is not None and name == master and not path.exists():
+        if name == master and offline:
             require(ref is None, 'reference check requires both files')
             rows[name] = saved_rows[name]
             continue
@@ -182,6 +210,8 @@ def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40
     if size is None:
         size = tuple(rows[master][k]//2 for k in ('width','height'))
     check_pair(rows[master], rows[preview], Path(preview), n, fps, size)
+    rows[preview]['picture'] = (dict(frames=0, skipped='offline master') if offline else
+                                compare_picture(master, preview, n, fps, size))
     return rows
 
 
@@ -214,9 +244,13 @@ def normalize_mix(src, dest, n, fps):
     stats = json.loads(re.search(rb'{\s*"input_i".*?}', meter.stderr, re.S)[0])
     filt = target+(':measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}'
                    ':measured_thresh={input_thresh}:offset={target_offset}:linear=true').format(**stats)
+    # loudnorm can timestamp its partial last block on a 100 ms boundary.
+    # At 9.25 s we measured 444000 decoded samples but a 446640-tick AAC end.
+    # Re-clock only our continuous, normalized WAV, never incoming media at audit.
+    clock = f',aresample={SR},asetpts=N/SR/TB'
     for limit in (.67, .57, .48):
         limiter = f',aresample=192000,alimiter=limit={limit}:level=0:attack=5:release=58:latency=1'
-        run('-i', src, '-af', filt+limiter, '-ar', SR, '-c:a', 'aac', '-b:a', '192k', dest)
+        run('-i', src, '-af', filt+limiter+clock, '-ar', SR, '-c:a', 'aac', '-b:a', '192k', dest)
         _, tp = audit.measure_loudness(str(dest))
         if tp is not None and tp <= -1.25:
             break
@@ -339,9 +373,14 @@ def export_cut(video, mix, n, fps, *, folder='out', prefix='', proof='proof', **
                 f'proof already exists or unsafe: {dest}')
     report.parent.mkdir(parents=True, exist_ok=True)
     rows = export_pair(video, mix, master, preview, n, fps, **options)
-    levels = {name: dict(LUFS=rows[path]['lufs'], dBTP=rows[path]['tp'], bytes=rows[path]['bytes'],
-                         sha256=rows[path]['sha256'], frames=n, fps=fps)
-              for name,path in [('master',master), ('preview',preview)]}
+    levels = {}
+    for name, path in [('master', master), ('preview', preview)]:
+        row = rows[path]
+        levels[name] = dict(LUFS=row['lufs'], dBTP=row['tp'], bytes=row['bytes'],
+                            sha256=row['sha256'], frames=n, fps=fps, peaks=row['peaks'])
+        for field in ('matches', 'reference_sha256', 'picture'):
+            if field in row:
+                levels[name][field] = row[field]
     run('-i', master, '-vn', '-b:a', '160k', listen)
     report.write_text(json.dumps(levels, indent=2))
     return rows
@@ -360,19 +399,30 @@ def main():
     parser.add_argument('--landscape', action='store_true', help='Export a 960x540 preview')
     parser.add_argument('--reference', help='Independent, aligned reference mix for event checks')
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--events', type=Path, help='JSON with an anchors array in frames')
+    group.add_argument('--events', type=Path, help='JSON with frame anchors and optional fps and frames')
     group.add_argument('--anchors', type=int, nargs='+', help='Frame numbers of discrete hits')
     parser.add_argument('--tolerance-ms', type=float, default=40)
     args = parser.parse_args()
-    frames = args.anchors or []
-    if args.events:
-        frames = json.loads(args.events.read_text(encoding='utf-8-sig'))['anchors']
-        require(isinstance(frames, list) and frames and all(type(f) is int for f in frames),
-                'expected non-empty anchors list of frame numbers')
-    if args.reference and not frames:
-        parser.error('--reference requires event anchors')
     if args.fps <= 0 or args.frames <= 0:
         parser.error('expected positive fps and frame count')
+    frames = args.anchors or []
+    if args.events:
+        try:
+            events = json.loads(args.events.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError) as exc:
+            parser.error(f'cannot read --events: {exc}')
+        if not isinstance(events, dict):
+            parser.error('--events requires a JSON object')
+        for key, expected in [('fps', args.fps), ('frames', args.frames)]:
+            if key in events and (type(events[key]) is not int or events[key] != expected):
+                parser.error(f'--events {key}={events[key]!r} does not match --{key} {expected}')
+        frames = events.get('anchors')
+        if not isinstance(frames, list) or not frames:
+            parser.error('--events requires a non-empty anchors list')
+    if any(type(i) is not int or not 0 <= i < args.frames for i in frames):
+        parser.error(f'expected integer anchor frames from 0 to {args.frames-1}')
+    if args.reference and not frames:
+        parser.error('--reference requires event anchors')
     opts = dict(n=args.frames, fps=args.fps, times=[f/args.fps for f in frames],
                 reference=args.reference, tolerance_ms=args.tolerance_ms)
     if args.mode == 'export':

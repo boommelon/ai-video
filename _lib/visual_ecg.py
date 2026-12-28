@@ -25,7 +25,6 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 from typing import Any
@@ -34,15 +33,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-def find_ffmpeg() -> str:
-    ff = (
-        os.environ.get("FFMPEG")
-        or next(
-            (p for p in (os.path.expanduser("~/bin/ffmpeg"), "/home/runner/bin/ffmpeg", shutil.which("ffmpeg")) if p and os.path.isfile(p)),
-            "ffmpeg",
-        )
-    )
-    return ff
+if __package__:
+    from .media_tools import find_ffmpeg
+else:
+    from media_tools import find_ffmpeg
 
 
 FF = find_ffmpeg()

@@ -1,6 +1,7 @@
 """No drawing, encoding or browser needed. Run with unittest from _lib."""
 from pathlib import Path
 import io
+import json
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -179,3 +180,34 @@ class DeliveryTests(unittest.TestCase):
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(render_one, [(1080,1920), (1920,1080)])), [jpeg, jpeg])
+
+    def test_png_transport_stops_on_first_wrong_scene_frame(self):
+        # Execute the actual browser-side loop with a 30 fps scene driven at 24 fps.
+        png = b'\x89PNG\r\n\x1a\npayload\x00\x00\x00\x00IEND\xaeB`\x82'
+
+        class Page:
+            def goto(self, url):
+                self.url = url
+
+            def add_script_tag(self, content):
+                pass
+
+            def evaluate(self, script, args):
+                setup = f"""
+                const location={{href:{json.dumps(self.url)}}};
+                const frameAt=(i,t)=>({{frame:Math.round(t*30)}});
+                const cv={{toBlob(resolve,mime){{
+                    require('node:assert/strict').equal(mime,'image/png');
+                    resolve(Buffer.from('{png.hex()}','hex'));
+                }}}};
+                """
+                result = subprocess.run(['node', '-e', setup+f'({script})({json.dumps(args)})'],
+                                        capture_output=True, text=True, timeout=10)
+                if result.returncode:
+                    raise RuntimeError(result.stderr)
+
+        page = Page()
+        page.stdin = io.BytesIO()
+        with self.assertRaisesRegex(RuntimeError, 'expected frame 2, scene drew 3'):
+            pipeframes(page, '', 0, 4, 24, page, (540, 960), frame_format='png')
+        self.assertEqual(page.stdin.getvalue(), png*2)

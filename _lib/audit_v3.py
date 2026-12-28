@@ -30,17 +30,18 @@ _CANDIDATE_TOOLS = [
     pathlib.Path("/home/runner/assistant-home/work/video-ops/tools"),
 ]
 TOOLS_DIR = next((str(p) for p in _CANDIDATE_TOOLS if p.is_dir()), str(_CANDIDATE_TOOLS[0]))
-import shutil  # noqa: E402
-FF = (
-    os.environ.get("FFMPEG")
-    or next((p for p in (os.path.expanduser("~/bin/ffmpeg"), "/home/runner/bin/ffmpeg", shutil.which("ffmpeg")) if p and os.path.isfile(p)), "ffmpeg")
-)
-os.environ.setdefault("FFMPEG", FF)
-_ff_dir = os.path.dirname(FF)
-if _ff_dir and _ff_dir not in os.environ.get("PATH", ""):
-    os.environ["PATH"] = _ff_dir + os.pathsep + os.environ.get("PATH", "")
 
-if os.path.isdir(TOOLS_DIR):
+
+if __package__:
+    from .media_tools import find_ffmpeg
+else:
+    from media_tools import find_ffmpeg
+
+
+FF = find_ffmpeg()
+_ff_dir = os.path.dirname(FF)
+
+if all((pathlib.Path(TOOLS_DIR) / f"{m}.py").is_file() for m in ("align_zh", "av_feats_v2")):
     sys.path.insert(0, TOOLS_DIR)
     import align_zh  # noqa: E402
     import av_feats_v2 as AV2  # noqa: E402
@@ -372,7 +373,8 @@ def audit(
     strict_ppt: bool = False,
 ) -> dict[str, Any]:
     if AV2 is None:
-        raise RuntimeError(f"av_feats_v2 not found in {TOOLS_DIR}")
+        raise RuntimeError(f"Full audit needs av_feats_v2 and align_zh in {TOOLS_DIR}. "
+                           "For delivery-only checks run canvas_delivery.py check --help.")
 
     genre_cfg: dict[str, Any] | None = None
     if profile not in ("auto", "a_line_16x9", "b_line_9x16", "tier1_only"):

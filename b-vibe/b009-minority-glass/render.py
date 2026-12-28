@@ -1,4 +1,4 @@
-"""Run on the rendering workstation. The Windows base directory is a verbatim copy of the five _lib modules."""
+"""Run on the rendering workstation. The Windows base directory is a copy of the Canvas modules listed in docs/TECH_TOOLS.md."""
 import base64, io, json, sys
 from pathlib import Path
 from PIL import Image

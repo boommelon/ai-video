@@ -1,11 +1,12 @@
 """A-line compositor. All shot decisions use seconds on the original audio clock."""
-import json,subprocess,os,math,sys,wave,tempfile
+import json,subprocess,wave,tempfile
 from pathlib import Path
 from functools import lru_cache
-from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageEnhance
+from PIL import Image,ImageDraw,ImageFont,ImageOps
 import numpy as np
-from camera_plan import accents,schedule,surgery
-FF=os.getenv('FFMPEG',str(Path.home()/'bin/ffmpeg'))
+from camera_plan import accents,surgery
+from media_tools import find_ffmpeg
+FF = find_ffmpeg()
 W,H=1280,720
 ink='#0e2030';mint='#65ffd1';red='#ff513c';paper='#f6f2e6'
 @lru_cache(None)
