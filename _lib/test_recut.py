@@ -27,9 +27,43 @@ class Recut(unittest.TestCase):
                 cut = plan(doc, shots=[s["id"] for s in source["shots"]])["timeline"]
                 self.assertEqual(cut["durationFrames"], source["frames"])
                 self.assertEqual(cut["cues"], source["cues"])
+                for track in ("foleyEvents", "audioDrops"):
+                    self.assertEqual(cut.get(track), doc.get(track))
                 if source["cues"]:
                     lines = plan(doc, cues=[row["id"] for row in source["cues"]])
                     self.assertTrue(webvtt(lines["timeline"]))
+
+    def test_keep_authored_foley_peaks_and_layers(self):
+        doc = json.loads((ROOT/"017-vox-v4/src/timeline.json").read_bytes())
+        cut = plan(doc, shots=["s0_quota_desk"])["timeline"]
+        self.assertEqual([m["targetPeakSec"] for m in cut["foleyEvents"]],
+                         [.45, 1.55, 2.75, 3.85, 5.294])
+        self.assertEqual(cut["foleyEvents"], doc["foleyEvents"][:5])
+        doc = json.loads((ROOT/"017-vox-v4/src/timeline_v43.json").read_bytes())
+        lead = plan(doc, shots=["s0_quota_desk"])["timeline"]["foleyEvents"]
+        self.assertEqual([m["originShotId"] for m in lead if "originShotId" in m],
+                         ["s1_backup_dispatch"])
+
+    def test_audio_marks_follow_sound_not_frame_padding(self):
+        doc = dict(fps=10, durationSec=2,
+                   cues=[dict(id="a", text="A", t0=.04, t1=.45),
+                         dict(id="b", text="B", t0=1.06, t1=1.6)],
+                   foleyEvents=[dict(targetPeakSec=t, gainDb=-i, shotId="full")
+                                for i,t in enumerate([.03, .04, .45, 1.06, 1.06, 1.6])],
+                   audioDrops=[dict(t0=.2, t1=1.12, purpose="pause")])
+        cut = plan(doc, cues=["b","a"])["timeline"]
+        marks = cut["foleyEvents"]
+        self.assertEqual([m["gainDb"] for m in marks], [-3, -4, -1])
+        self.assertEqual([m["shotId"] for m in marks], ["full", "full", "full@0"])
+        self.assertAlmostEqual(marks[0]["targetPeakSec"], .06)
+        self.assertAlmostEqual(marks[2]["targetPeakSec"], .64)
+        self.assertEqual(len(cut["audioDrops"]), 2)
+        for row, (a,b) in zip(cut["audioDrops"], [(.06,.12),(.8,1.05)]):
+            self.assertAlmostEqual(row["t0"], a)
+            self.assertAlmostEqual(row["t1"], b)
+        self.assertFalse(cut["events"])
+        self.assertEqual([e["name"] for s in compile_edit(cut)["shots"] for e in s["events"]],
+                         ["pause", "pause"])
 
     def test_word_timed_narration_is_shared_with_studio_and_subtitles(self):
         from captions import webvtt

@@ -79,7 +79,43 @@ def _ranges(edit, lines, cues, shots):
     return spans
 
 
-def _project(edit, lines, spans):
+def _audio_marks(doc, timeline, spans):
+    """Keep sub-frame audio timings, including overlapping layers and pre-laps."""
+    hz = timeline["fps"]
+    peaks, drops = [], []
+    for region in spans:
+        left, right = region["audio_in"], region["audio_out"]
+        delta = (region["output"] - region["start"]) / hz
+        shot_ids = {s["origin"]["shot"]: s["id"] for s in timeline["shots"]
+                    if region["start"] <= s["origin"]["start"] < region["end"]}
+        for row in doc.get("foleyEvents", []):
+            t = row.get("targetPeakSec")
+            if type(t) not in (int, float) or not math.isfinite(t) or t < 0:
+                raise ValueError("invalid foley peak")
+            if left <= t < right:
+                mark = dict(row, targetPeakSec=t + delta)
+                if "shotId" in mark:
+                    sid = mark["shotId"]
+                    if sid in shot_ids:
+                        mark["shotId"] = shot_ids[sid]
+                    else:
+                        # A sound can lead a picture that was cut away.
+                        mark["originShotId"] = mark.pop("shotId")
+                peaks.append(mark)
+        for row in doc.get("audioDrops", []):
+            a, b = row["t0"], row.get("t1")
+            if type(b) not in (int, float) or not math.isfinite(b) or b <= a:
+                raise ValueError("invalid audio drop end")
+            a, b = max(left, a), min(right, b)
+            if a < b:
+                drops.append(dict(row, t0=a + delta, t1=b + delta))
+    if peaks:
+        timeline["foleyEvents"] = peaks
+    if drops:
+        timeline["audioDrops"] = drops
+
+
+def _project(doc, edit, lines, spans):
     """Map source shots, dialogue and point events onto a fresh zero-based clock."""
     hz = edit["fps"]
     frames = sum(s["end"] - s["start"] for s in spans)
@@ -120,6 +156,7 @@ def _project(edit, lines, spans):
         seen.add(key)
     timeline = dict(fps=hz, durationFrames=frames, durationSec=frames / hz,
                     shots=shots, cues=cues, events=events)
+    _audio_marks(doc, timeline, spans)
     compile_edit(timeline)
     return timeline
 
@@ -134,7 +171,9 @@ def plan(doc, *, cues=None, shots=None):
     if cues and shots:
         raise ValueError("select either shots or cues")
     spans = _ranges(edit, lines, cues, shots)
-    timeline = _project(edit, lines, spans)
+    # Drop onsets are derived from the clipped intervals, never duplicate them as points.
+    visual = compile_edit(dict(doc, audioDrops=[])) if doc.get("audioDrops") else edit
+    timeline = _project(doc, visual, lines, spans)
     return dict(timeline_sha256=edit["timeline_sha256"], source_frames=edit["frames"],
                 mode="cues" if cues else "shots", spans=spans, timeline=timeline,
                 needs_review=True)
