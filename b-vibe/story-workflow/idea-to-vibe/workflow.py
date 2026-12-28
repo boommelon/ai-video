@@ -180,7 +180,7 @@ def render_shot(run, shot):
     with tempfile.TemporaryDirectory(dir=run/"shots", prefix=".render-") as tmp:
         fresh = Path(tmp)/"shot.mp4"
         cmd = [remotion_tool(), "render", entry, "Draft", fresh, "--codec=h264",
-               "--muted", "--gl=swangle", "--concurrency=2", "--log=error"]
+               "--muted", "--gl=swangle", "--log=error"]
         if os.getenv("CHROME_PATH"):
             cmd.append("--browser-executable=" + os.environ["CHROME_PATH"])
         command(cmd, run)

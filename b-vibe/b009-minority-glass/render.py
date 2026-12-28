@@ -26,14 +26,11 @@ def anchors(page,i):
 def mix(page,i,key,duration):
     import sound
     sound.mix(event_list(page),key,duration)
-class Film(Batch):
-    def movie(self,page,i):
-        rows=super().movie(page,i)
-        limits=page.evaluate('bounds')
-        require(limits[0]>=28 and limits[1]>=56 and limits[2]<=456 and limits[3]<=768,'unsafe composite')
-        Path('proof/text_bounds.json').write_text(json.dumps(dict(frames=630,extents=limits,canvas=self.size)))
-        return rows
-batch=Film([KEY],[KEY],[630],lambda i:[f/30 for f in marks],[-1],mix,anchors,source,budget=18200)
+def validate_picture(page,i):
+    limits=page.evaluate('bounds')
+    require(limits[0]>=28 and limits[1]>=56 and limits[2]<=456 and limits[3]<=768,'unsafe composite')
+    Path('proof/text_bounds.json').write_text(json.dumps(dict(frames=630,extents=limits,canvas=batch.size)))
+batch=Batch([KEY],[KEY],[630],lambda i:[f/30 for f in marks],[-1],mix,anchors,source,budget=18200,validate_picture=validate_picture)
 def proof():
     with batch.scene(2) as p:
         event_list(p)

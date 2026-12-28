@@ -918,7 +918,6 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
                     str(master),
                     "--gl=swangle",
                     *browser_options(),
-                    "--concurrency=2",
                 ],
                 cwd=str(proj),
                 stdout=lf,
