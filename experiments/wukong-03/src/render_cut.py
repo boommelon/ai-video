@@ -6,7 +6,6 @@ import subprocess
 from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
@@ -201,8 +200,8 @@ def thumbnail(image, frame, size=(243, 432), *, label=None):
     return result
 
 
-def grid(images, columns, name, cut):
-    dest = proof_dir(cut) / (name + ".jpg")
+def grid(images, columns, name, cut, *, proof=None):
+    dest = (proof or proof_dir(cut)) / (name + ".jpg")
     dest.parent.mkdir(parents=True, exist_ok=True)
     rows = [np.hstack(images[i : i + columns]) for i in range(0, len(images), columns)]
     if not cv2.imwrite(str(dest), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 94]):
@@ -250,7 +249,7 @@ def compare(cut, contact, prefix, poses=None, *, base=None, clean=False):
         print(grid(group, min(8, len(marks) - i), name, cut))
 
 
-def review(master, cut, prefix):
+def review(master, cut, prefix, *, proof=None):
     hit, end = cut.cues["contact"], cut.cues["resolve"]
     marks = [
         0,
@@ -280,24 +279,24 @@ def review(master, cut, prefix):
                 sheet.append(thumbnail(image, i))
             if hit - 5 <= i < hit + 7:
                 near.append(thumbnail(image, i, (378, 672)))
-    grid(sheet, 4, prefix + "final_sheet", cut)
-    grid(near, 4, prefix + "impact_zoom", cut)
+    grid(sheet, 4, prefix + "final_sheet", cut, proof=proof)
+    grid(near, 4, prefix + "impact_zoom", cut, proof=proof)
 
 
 def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False, inputs=None):
     if not Path(mix).is_file():
         raise FileNotFoundError(mix)
-    check_mix(cut, mix)
     mix_hash = digest(mix)
+    check_mix(cut, mix)
     if inputs is None:
         inputs = source_hashes(cut)
         preflight(cut)
     cv2.setNumThreads(3)
-    proof = proof_dir(cut)
-    proof.mkdir(parents=True, exist_ok=True)
+    receipt = Receipt(cut, contact, clean, prefix, Path(folder), Path(mix))
     trace = cut.trace()
-    with TemporaryDirectory(dir=proof) as tmp:
-        picture = Path(tmp) / "picture.mp4"
+    with receipt.stage(inputs) as staged:
+        proof = staged.proof
+        picture = proof / "picture.mp4"
         cmd = [
             FF,
             "-v",
@@ -338,15 +337,14 @@ def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False, 
             mix,
             cut.frames,
             cut.fps,
-            folder=folder,
+            folder=staged.folder,
             prefix=prefix,
             proof=proof,
-            replace=True,
             times=[i / cut.fps for i in cut.anchors],
         )
-    trace.save_trace(proof / f"{prefix}trace.json")
-    events = metadata(cut, contact, prefix, poses, base=base, clean=clean)
-    for name, doc in [("timeline", trace.assert_valid()), ("events", events)]:
-        (proof / f"{prefix}{name}.json").write_text(json.dumps(doc, indent=2), encoding="utf-8")
-    review(Path(folder) / f"{prefix}master.mp4", cut, prefix)
-    Receipt(cut, contact, clean, prefix, Path(folder), Path(mix)).seal(inputs, mix_hash, rows)
+        trace.save_trace(proof / f"{prefix}trace.json")
+        events = metadata(cut, contact, prefix, poses, base=base, clean=clean)
+        for name, doc in [("timeline", trace.assert_valid()), ("events", events)]:
+            (proof / f"{prefix}{name}.json").write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        review(staged.pair[0], cut, prefix, proof=proof)
+        staged.seal(inputs, mix_hash, rows)

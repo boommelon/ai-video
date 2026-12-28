@@ -1,12 +1,14 @@
 """Bind one completed render to its actual samples, inputs, proofs and deliverables."""
 
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from action_cut import Cut
 from canvas_audio import SR
 from canvas_delivery import verify_pair
+from media_tools import stage_outputs
 from scipy.io import wavfile
 from vibe_preview import digest, encoded, fingerprint, read
 
@@ -48,10 +50,15 @@ class Receipt:
     prefix: str
     folder: Path
     mix: Path
+    _proof: Path | None = None
+
+    @property
+    def proof(self):
+        return self._proof or proof_dir(self.cut)
 
     @property
     def path(self):
-        return proof_dir(self.cut) / f"{self.prefix}receipt.json"
+        return self.proof / f"{self.prefix}receipt.json"
 
     @property
     def pair(self):
@@ -68,8 +75,8 @@ class Receipt:
             "anchors": self.cut.anchors,
         }
 
-    def files(self):
-        proof = proof_dir(self.cut)
+    @property
+    def outputs(self):
         names = (
             "events.json",
             "timeline.json",
@@ -79,17 +86,31 @@ class Receipt:
             "final_sheet.jpg",
             "impact_zoom.jpg",
         )
-        paths = self.pair + [proof / (self.prefix + name) for name in names]
-        return {p.name: digest(p) for p in paths}
+        return self.pair + [self.proof / (self.prefix + name) for name in names]
+
+    @contextmanager
+    def stage(self, inputs):
+        """Keep the media, proofs and receipt private until the entire edit passes."""
+        if self.prefix and Path(self.prefix).name != self.prefix:
+            raise ValueError("invalid cut prefix")
+        targets = [*self.outputs, self.path]  # Publish the receipt last.
+        sources = {self.mix.resolve(), *(Path(name).resolve() for name in inputs)}
+        if any(path.resolve() in sources for path in targets):
+            raise ValueError("cut outputs overlap inputs")
+        with stage_outputs(targets, replace=True) as staged:
+            yield replace(self, folder=staged[self.pair[0]].parent, _proof=staged[self.path].parent)
+
+    def files(self):
+        return {p.name: digest(p) for p in self.outputs}
 
     def seal(self, inputs, mix_hash, rows):
-        if inputs != source_hashes(self.cut) or mix_hash != digest(self.mix):
-            raise ValueError("source or mix changed during render")
         files = self.files()
         for path in self.pair:
             row = rows[str(path)]
             if row["sha256"] != files[path.name] or row["reference_sha256"] != mix_hash:
                 raise ValueError("export changed after verification")
+        if inputs != source_hashes(self.cut) or mix_hash != digest(self.mix):
+            raise ValueError("source or mix changed during render")
         doc = {"edit": self.edit(), "sources": inputs, "mix_sha256": mix_hash, "files": files}
         # The receipt is the last commit point. An interrupted replacement will
         # not match an earlier receipt if even one deliverable has changed.

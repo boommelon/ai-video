@@ -183,6 +183,68 @@ class PictureTest(unittest.TestCase):
             receipt.seal(inputs, render.digest(mix), rows)
         self.assertEqual(receipt.path.read_bytes(), first)
 
+    def test_review_and_seal_must_finish_before_replacement(self):
+        cut = plan(True)
+        mix, folder, prefix = Path("approved.wav"), Path("out"), "short_"
+        mix.write_bytes(b"approved")
+        for i in range(1, 5):
+            Path(f"raw/raw_s{i}.mp4").write_bytes(b"source")
+        receipt = render.Receipt(cut, CONTACT, False, prefix, folder, mix)
+        previous = [*receipt.outputs, receipt.path]
+        for path in previous:
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"old")
+
+        def export(picture, mix, n, fps, *, folder, proof, prefix, times):
+            rows = {}
+            for dest in receipt.pair:
+                movie = folder / dest.name
+                movie.write_bytes(b"new")
+                rows[str(movie)] = {"sha256": render.digest(movie), "reference_sha256": render.digest(mix)}
+            for suffix in ("levels.json", "final.mp3"):
+                (proof / (prefix + suffix)).write_bytes(b"new")
+            return rows
+
+        write = cv2.imwrite
+        source = Path("raw/raw_s3.mp4")
+
+        def chart(path, image, options):
+            self.assertTrue(all(p.read_bytes() == b"old" for p in previous))
+            if path.endswith("impact_zoom.jpg"):
+                if failure == "chart":
+                    return False
+                if failure == "source":
+                    source.write_bytes(b"changed")
+            return write(path, image, options)
+
+        # Use the real timeline, sheets, receipt and publication with tiny stand-ins for video I/O.
+        tile = np.zeros((8, 8, 3), np.uint8)
+        with (
+            patch.object(render, "check_mix"),
+            patch.object(render, "decode", return_value=()),
+            patch.object(render.subprocess, "Popen") as process,
+            patch.object(render, "export_cut", export),
+            patch.object(render, "capture") as capture,
+            patch.object(render, "thumbnail", return_value=tile),
+            patch.object(cv2, "imwrite", chart),
+        ):
+            process.return_value.__enter__.return_value.returncode = 0
+            capture.return_value.__enter__.return_value.read.return_value = (True, tile)
+            inputs = render.source_hashes(cut)
+            for failure, error, reason in [
+                ("chart", OSError, "cannot write"),
+                ("source", ValueError, "changed during render"),
+            ]:
+                with self.subTest(failure=failure), self.assertRaisesRegex(error, reason):
+                    render.encode(cut, CONTACT, prefix, mix, folder, {}, inputs=inputs)
+                self.assertTrue(all(p.read_bytes() == b"old" for p in previous))
+            source.write_bytes(b"source")
+            failure = None
+            render.encode(cut, CONTACT, prefix, mix, folder, {}, inputs=inputs)
+        self.assertTrue(all(p.read_bytes() != b"old" for p in previous))
+        self.assertEqual(json.loads(receipt.path.read_text())["files"], receipt.files())
+        self.assertEqual(set(folder.iterdir()) | set(receipt.proof.iterdir()), set(previous))
+
     def test_preflight_and_compare(self):
         target = Path("raw/raw_s3.mp4")
         for kwargs, message in [
