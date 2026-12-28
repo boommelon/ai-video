@@ -1,6 +1,8 @@
 """Regression cases for shared export, review and draft checks. No remote calls."""
+import io
 import json
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -12,6 +14,121 @@ from canvas_render import Batch
 
 
 class Delivery(unittest.TestCase):
+    @unittest.skipUnless(shutil.which(cd.audit.FF), 'FFmpeg or imageio-ffmpeg required')
+    def test_qa_sheet_uses_actual_frames_even_without_timeline(self):
+        import studio
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            video = root/'film.mp4'
+            cd.run('-f', 'lavfi', '-i', 'color=yellow:s=160x90:r=24',
+                   '-frames:v', '12', '-c:v', 'libx264', '-threads', '1', video)
+            ep = dict(id='qa', output_mp4='film.mp4', fps=24, _decoded=True)
+            sheet = root/'qa.jpg'
+            frames = studio._make_contact_sheet(root, ep, sheet)
+            self.assertEqual(len(set(frames)), 8)
+            self.assertTrue(all(0 <= fr < 12 for fr in frames))
+            original = sheet.read_bytes()
+            with self.assertRaisesRegex(ValueError, 'fps'):
+                studio._make_contact_sheet(root, dict(ep, fps=30), sheet)
+            with patch('studio_proof.extract_samples', side_effect=ValueError("missing planned frames")):
+                with self.assertRaisesRegex(ValueError, 'missing planned frames'):
+                    studio._make_contact_sheet(root, ep, sheet)
+            self.assertEqual(sheet.read_bytes(), original)
+
+    @unittest.skipUnless(shutil.which(cd.audit.FF), 'FFmpeg or imageio-ffmpeg required')
+    def test_real_pair_rejects_one_frame_late_flash_with_identical_aac(self):
+        # All media is synthesized locally. Frame numbers start at zero.
+        with TemporaryDirectory(prefix='闪帧 test ') as d:
+            root = Path(d)
+            source = root/'source.mp4'
+            master, preview = str(root/'master.mp4'), str(root/'preview.mp4')
+            cd.run('-f', 'lavfi', '-i', "color=s=1080x1920:r=24:d=1,"
+                   "drawbox=0:0:iw:ih:white:fill:enable='eq(n,12)'",
+                   '-f', 'lavfi', '-i', "aevalsrc='sin(2*PI*1000*t)*(.28+.25*between(t,.5,.505))':s=48000:d=1",
+                   '-ac', 2, '-c:a', 'aac', '-b:a', '192k', '-c:v', 'libx264',
+                   '-preset', 'ultrafast', '-threads', 2, source)
+            rows = cd.export_cut(source, source, 24, 24, folder=root, proof=root,
+                                 copy_audio=True, times=[.5])
+            levels = json.loads((root/'levels.json').read_text())
+            for version in ('master', 'preview'):
+                peak, = levels[version]['peaks']
+                self.assertEqual(peak['time'], .5)
+                self.assertLess(abs(peak['offset_ms']), 10)
+                self.assertEqual(levels[version]['matches'][0]['similarity'], 1.)
+            self.assertEqual(levels['preview']['picture']['frames'], 24)
+            self.assertEqual(rows[preview]['picture']['size'], [90, 160])
+            offline = root/'archived.mp4'
+            saved = {offline: rows[master], preview: rows[preview]}
+            check = cd.verify_pair(offline, preview, 24, 24, saved_rows=saved)
+            self.assertEqual(check[preview]['picture']['frames'], 0)
+
+            late = root/'late.mp4'
+            cd.run('-i', preview, '-vf', "drawbox=0:0:iw:ih:black:fill:enable='eq(n,12)',"
+                   "drawbox=0:0:iw:ih:white:fill:enable='eq(n,13)'",
+                   '-c:v', 'libx264', '-threads', 2, '-c:a', 'copy', '-movflags', '+faststart', late)
+            # Same count, timestamps, loudness, size limits and AAC pass in isolation.
+            cd.check_pair(rows[master], cd.inspect_file(late, 24, 24, [.5]), late, 24, 24, (540, 960))
+            with self.assertRaisesRegex(ValueError, 'picture differs at frame 12 '):
+                cd.verify_pair(master, late, 24, 24, [.5])
+
+    def test_event_json_must_belong_to_this_clock_before_encoding_or_checking(self):
+        with TemporaryDirectory() as d:
+            path = Path(d)/'events.json'
+            for mode, entry in [('export', 'export_pair'), ('check', 'verify_pair')]:
+                args = ['canvas_delivery.py', mode, 'master', 'preview',
+                        '--fps', '24', '--frames', '216', '--events', str(path)]
+                if mode == 'export':
+                    args.extend(['--video', 'v', '--mix', 'a'])
+                with (patch('sys.argv', args), patch.object(cd, entry, return_value={}) as call,
+                      patch('sys.stdout', new_callable=io.StringIO)):
+                    for meta in ({}, {'fps': 24}, {'frames': 216}, {'fps': 24, 'frames': 216}):
+                        path.write_text(json.dumps(dict(anchors=[94], **meta)), encoding='utf-8-sig')
+                        cd.main()
+                        self.assertEqual(call.call_args.kwargs['times'], [94/24])
+                    self.assertEqual(call.call_count, 4)
+                    call.reset_mock()
+                    for bad, field in [({'fps': 30}, 'fps'), ({'frames': 222}, 'frames'),
+                                       ({'anchors': [216]}, 'anchor'), ({'anchors': [True]}, 'anchor')]:
+                        path.write_text(json.dumps({'anchors': [94], **bad}))
+                        with patch('sys.stderr', new_callable=io.StringIO) as err, self.assertRaises(SystemExit):
+                            cd.main()
+                        self.assertIn(field, err.getvalue().split('error:')[-1])
+                    call.assert_not_called()
+
+    @unittest.skipUnless(shutil.which(cd.audit.FF), 'FFmpeg or imageio-ffmpeg required')
+    def test_normalized_mix_keeps_partial_last_block_on_sample_clock(self):
+        from scipy.io import wavfile
+        # 9.25s ends between loudnorm's blocks. Decoded sample count alone
+        # missed a +55ms PTS error on the 222-frame short edit.
+        samples = 444000
+        with TemporaryDirectory() as d:
+            src, dest = Path(d)/"mix.wav", Path(d)/"audio.m4a"
+            pcm = np.random.default_rng(0).normal(0, .05, (samples, 2)).astype("float32")
+            pcm[192000:192480] *= 3
+            wavfile.write(src, cd.SR, pcm)
+            cd.normalize_mix(src, dest, 222, 24)
+            log = cd.run("-v", "error", "-copyts", "-i", dest, "-c", "copy",
+                         "-f", "framecrc", "-").stdout.decode().splitlines()
+            last = next(line for line in reversed(log) if line and not line.startswith("#"))
+            pts, duration = map(int, last.split(",")[2:4])
+            self.assertLess(abs(pts + duration - samples), 1024)
+            self.assertTrue(samples <= len(cd.decode(dest)) < samples + 1024)
+
+    def test_picture_checks_chroma_and_each_frame(self):
+        from subprocess import CompletedProcess
+
+        def compare(log):
+            with patch.object(cd, 'run', return_value=CompletedProcess([], 0, stdout=log)):
+                return cd.compare_picture('big', 'small', 2, 24, (960, 540))
+
+        first = b'n:1 mse_y:0.00 mse_u:0.00 mse_v:0.00\n'
+        with self.assertRaisesRegex(ValueError, 'compared 1 decoded frames'):
+            compare(first)
+        with self.assertRaisesRegex(ValueError, 'picture differs at frame 1 '):
+            compare(first+b'n:2 mse_y:0.00 mse_u:0.00 mse_v:400.00\n')
+        result = compare(first+b'n:2 mse_y:0.25 mse_u:1.00 mse_v:4.00\n')
+        self.assertEqual((result['size'], result['worst_frame'], result['max_rmse']), ([160, 90], 1, 2))
+
     def test_swap_has_right_peaks_but_wrong_audio(self):
         ref = np.zeros((48000, 2))
         for k, start in enumerate((12000, 36000)):

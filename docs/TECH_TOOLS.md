@@ -4,6 +4,8 @@
 
 ## 分镜与音频
 
+双人动作可用[动作分镜](../_lib/ACTION_BOARD.md)标注攻方、受方、姿势和画面方向，已有分镜可以不填。用[交锋复盘](ACTION_PRODUCTION.md)里的 02 预演和 03 对照命令分别检查空间和剪辑。
+
 `shotlist_gate.py --init` 输出空白表，`--example` 才填示例。默认不限镜长。未绑定源时间的分镜可用 `fps` 和每镜 `duration_s` 生成按帧对齐的新计划。
 
 ```bash
@@ -20,7 +22,7 @@ py=python
 
 ## 创意定稿后先复用
 
-单片只写画面、动作和混音特有的逻辑。公共能力有缺口时改共享入口并加回归用例。Windows 工作副本保持工程与 `_lib` 相对位置，至少同步 `canvas_delivery.py`、`canvas_audio.py`、`audit_v3.py`。Canvas 再带 `canvas_render.py` 和 `canvas_stage.js`，有源时间映射时带 `timeline_guard.py`。
+单片只写画面、动作和混音特有的逻辑。公共能力有缺口时改共享入口并加回归用例。Windows 工作副本保持工程与 `_lib` 相对位置，至少同步 `canvas_delivery.py`、`canvas_audio.py`、`audit_v3.py`、`media_tools.py`。Canvas 再带 `canvas_render.py` 和 `canvas_stage.js`，有源时间映射时带 `timeline_guard.py`。
 
 | 已有输入 | 使用入口 |
 |---|---|
@@ -28,7 +30,7 @@ py=python
 | 任意渲染器的 1080p 恒帧率画面、48 kHz 双声道 WAV | [export_cut](../_lib/canvas_delivery.py) 同时生成双版、听审 MP3 和测量记录。只需双版用 `export_pair` 或下方命令。 |
 | 接触点与拟音、文字遮挡 | [contact_mix](../_lib/contact_mix.py) 按对象及接触序号混音，[ink_visibility](../_lib/ink_visibility.py) 按图层透明度检查可见性。 |
 
-Windows 例子（帧数、帧率按本片填写，横屏加 `--landscape`）。导出默认保护已有文件，画面直接封装，音频只编码一次。预览和母版共享 AAC。旧版分别编码音频的作品用下方 `audit_v3` 复核。
+Windows 例子（帧数、帧率按本片填写，横屏加 `--landscape`）。导出默认保护已有文件，画面直接封装，音频只编码一次。预览和母版共享 AAC。旧版分别编码音频的作品用下方 `audit_v3` 复核。完整审计还依赖制作端的 `video-ops` 模块。公开版可运行 `canvas_delivery.py check` 复测新双版的时钟、声音和逐帧画面差异，不能据此标记完整审计通过。
 
 ```text
 python _lib/canvas_delivery.py export out/master.mp4 out/preview.mp4 --video picture.mp4 --mix mix.wav --frames 216 --fps 24
@@ -55,3 +57,12 @@ py=python
 有 `episode.json` 的工程先运行 `python _lib/publish_waymark.py 工程目录 --platform bilibili --dry-run`。已有 Studio 审计若失败、母版或预览过期，先重验。仅预检不联网。
 
 独立审片完成后，用相同工程与平台参数，把 `--dry-run` 换成 `--record-review 快照值 制作者代号 审片人代号 "实际复看意见"`。快照取审片前预检输出的 `snapshot`。只在本地登记，代号由人声明，不验证真实身份，不代表发布授权。改视频、预览、封面或文案后原记录失效。旧项目缺记录时提示，`episode.json` 设置 `"require_release_review":true` 后缺记录亦拦截。
+
+## Canvas 中断恢复
+
+B008、B009 和旧实验的 Batch 原先仅以帧数判断能否复用中间画面。两个不同版本恰好同长时会给旧画混入新声。以前的工程先用原有 verify 检查存档。要继续剪或混，先在独立目录用 movie 生成一次带记录的画面。
+
+- `Batch.picture(page, i, path)` 以两倍画幅编码，返回此画面对应的事件。写入 `*.picture.json` 记录实际 JS 源、镜头标识、帧率、帧数、画幅、传帧方式、事件和视频摘要。画面或全程验证失败时保留旧中间稿。B009 的文字边界检查在提交画面之前完成。
+- `Batch.checkpoint(i, path)` 离线读取本次事件。场景或文件改变就拒绝复用。外部依赖的变化须反映到 source() 返回的内容。字体和操作系统环境没有逐项登记。
+- `resume` 发现未交付且记录不符的中间稿会重新渲染。已有审计时只复核，不替换文件。缺审计但母版、预览、试听或其他写入目标已存在时停止。先检查并保管旧交付，再决定是否明确执行会替换交付物的 `finish` 或 `movie`。verify 可以复查旧文件的交付质量，不能证明它来自当前脚本。
+- `TEST_REAL_CANVAS=1 python _lib/test_canvas_checkpoint.py` 在安装 Playwright 与本地 Chromium 后，运行 B008 实际场景的三帧测试，复现第二次全程验证失败并确认旧画保留。

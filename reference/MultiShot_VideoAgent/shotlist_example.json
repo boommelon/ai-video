@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "project_id": "bell_duel",
+  "aspect_ratio": "9:16",
+  "fps": 24,
+  "consistency_anchor": {
+    "style_bible": "水墨动画。两位成年戏班武生各持一根白蜡短棍，棍尾各系一枚无舌铜铃，敲到才响。红巾在画左，蓝袖在画右。"
+  },
+  "audio_plan": {"cut_to_picture": true},
+  "shots": [
+    {
+      "shot_id": "S01",
+      "scene_id": "戏台",
+      "shot_size": "CU",
+      "duration_s": 2.5,
+      "subject_action": "两只手同时放开捂住的铃铛。棍尾分向左右，两枚铃都还没响"
+    },
+    {
+      "shot_id": "S02",
+      "scene_id": "戏台",
+      "shot_size": "WS",
+      "duration_s": 5,
+      "subject_action": "红巾想点响蓝袖的铃，蓝袖接住了这一棍",
+      "keyframe_ref": "两人隔着舞台中线站定的全身双人稿",
+      "action": {
+        "attacker": "红巾",
+        "defender": "蓝袖",
+        "camera": "台下平视，双脚与两根棍都留在画内，接触前保持机位",
+        "references": {
+          "服装与道具": "双人稿的袖口纹样和棍尾系铃位置",
+          "重心与步法": "排练记录中的上步和退步",
+          "空间": "戏台地板中缝"
+        },
+        "beats": {
+          "anticipation": {"frame": 18, "visible": "红巾压低前肩，把棍尖收到左膝旁"},
+          "contact": {"frame": 48, "visible": "红巾从左下向右上挑，蓝袖横棍架住，交点在铃下方一掌"},
+          "reaction": {"frame": 50, "visible": "蓝袖右脚沿地板缝往右退，握棍的肘弯下来"},
+          "recovery": {"frame": 104, "visible": "蓝袖转腕压低两根棍，红巾棍尾的铃露在上方"}
+        },
+        "match_next": ["红巾站位", "铃的朝向", "蓝袖腕势"],
+        "continuity": "保留红巾的铃朝上、蓝袖手腕内扣的姿势切中景"
+      }
+    },
+    {
+      "shot_id": "S03",
+      "scene_id": "戏台",
+      "shot_size": "MS",
+      "duration_s": 6,
+      "subject_action": "蓝袖顺势反点，红巾的铃先响了",
+      "action": {
+        "attacker": "蓝袖",
+        "defender": "红巾",
+        "camera": "沿用台下同侧机位，红巾仍在左，留出铃摆动的空间",
+        "references": {"手势与道具方向": "上镜末帧"},
+        "beats": {
+          "anticipation": {"frame": 6, "visible": "蓝袖松开压棍的力，棍尖沿对方棍身绕向左侧"},
+          "contact": {"frame": 31, "visible": "蓝袖棍尖轻点红巾棍尾的铜铃边沿"},
+          "reaction": {"frame": 32, "visible": "铜铃朝左荡开，红巾的手追过去扑空"},
+          "recovery": {"frame": 108, "visible": "红巾慢半拍捂住铃，蓝袖已经收棍作揖"}
+        }
+      }
+    }
+  ]
+}

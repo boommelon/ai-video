@@ -88,7 +88,7 @@ def _limits(min_rate: float, max_loop: float, max_freeze: float) -> tuple[float,
     return min_rate, max_loop, max_freeze
 
 
-def _output_interval(seg: dict[str, Any], cursor: float) -> tuple[float, float]:
+def output_interval(seg: dict[str, Any], cursor: float) -> tuple[float, float]:
     spans = []
     for start, end in (("out_t0", "out_t1"), ("t0", "t1")):
         if start in seg or end in seg:
@@ -104,6 +104,9 @@ def _output_interval(seg: dict[str, Any], cursor: float) -> tuple[float, float]:
     if not math.isfinite(t1) or t1 - t0 <= _EPS:
         raise ValueError("invalid non-positive output duration")
     return t0, t1
+
+
+_output_interval = output_interval  # Existing callers of the original private helper.
 
 
 def assert_shot_segments(
@@ -173,7 +176,7 @@ def assert_shot_segments(
             continue
         sid = str(seg.get("shot_id") or f"seg_{idx:02d}")
         try:
-            t0, t1 = _output_interval(seg, cursor)
+            t0, t1 = output_interval(seg, cursor)
         except (KeyError, TypeError, ValueError, OverflowError) as e:
             violations.append(f"{sid}: invalid output time ({e})")
             continue

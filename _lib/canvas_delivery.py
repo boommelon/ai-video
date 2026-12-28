@@ -1,21 +1,17 @@
 """Shared 1080p movie export and verification for Canvas and pre-rendered cuts. No browser or OpenCV needed for rechecks."""
-from fractions import Fraction
-from hashlib import sha256
 import json
-import os
-from pathlib import Path
 import re
 import subprocess
 import wave
-from tempfile import TemporaryDirectory
+from contextlib import contextmanager
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
 
-import numpy as np
-
-if os.name == "nt" and not os.environ.get("FFMPEG"):
-    from imageio_ffmpeg import get_ffmpeg_exe
-    os.environ["FFMPEG"] = get_ffmpeg_exe()
 import audit_v3 as audit
+import numpy as np
 from canvas_audio import SR
+from media_tools import stage_outputs
 
 
 def require(ok, message):
@@ -56,7 +52,8 @@ def packet_clock(text, n, fps):
             and audio[0][0] in (-1024, 0) and all(dt > 0 for _, dt in audio)
             and all(a+dt == b for (a, dt), (b, _) in zip(audio, audio[1:])), 'audio PTS gap')
     end = sum(audio[-1])
-    require(abs(end/SR-n/fps) < 1/fps, 'audio duration mismatch')
+    # Decoder padding cannot justify a short track. Never admit a full extra frame.
+    require(0 <= end-round(n*SR/fps) < min(1024, SR/fps), 'audio duration mismatch')
     return dict(width=width, height=height, frames=n, fps=fps, audio_seconds=end/SR)
 
 
@@ -155,6 +152,36 @@ def check_pair(master, preview, path, n, fps, size):
     require(master['audio'] == preview['audio'], 'AAC tracks differ')
 
 
+def compare_picture(master, preview, n, fps, size):
+    """Catch missing impact frames and wrong cuts despite matching PTS and AAC.
+
+    Packet timestamps are checked separately. Decode in presentation order,
+    assign each frame its ordinal, and never extend a shorter decode. FFmpeg
+    emits one small statistics row per frame instead of piping raw 1080p video.
+    """
+    w, h = repeat_size(*size)
+    scale = f'scale={w}:{h}:flags=area,format=yuv444p,settb=1/{fps},setpts=N'
+    graph = (f'[0:v:0]{scale}[m];[1:v:0]{scale}[p];'
+             '[m][p]psnr=stats_file=-:shortest=1:repeatlast=0[compared]')
+    log = run('-v', 'error', '-xerror', '-i', master, '-threads', 1, '-i', preview,
+              '-filter_complex_threads', 1, '-filter_complex', graph,
+              '-map', '[compared]', '-f', 'null', '-').stdout.decode().splitlines()
+    require(len(log) == n, f'compared {len(log)} decoded frames, expected {n}')
+    # Compare each plane so an isolated hue change cannot hide behind equal luma.
+    # This coarse tolerance allows compression noise. Tiny details still need review.
+    limit = 16
+    worst, index = -1., 0
+    for i, line in enumerate(log):
+        stats = dict(token.split(':', 1) for token in line.split())
+        require(int(stats['n']) == i+1, f'missing picture statistics at frame {i}')
+        error = max(float(stats['mse_'+c]) for c in 'yuv') ** .5
+        require(error <= limit, f'preview picture differs at frame {i} '
+                f'({i/fps:.3f}s, channel RMSE {error:.2f} > {limit})')
+        if error > worst:
+            worst, index = error, i
+    return dict(frames=n, size=[w, h], max_rmse=round(worst, 3), worst_frame=index, limit=limit)
+
+
 def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40,
                 reference=None, saved_rows=None):
     """Read-only checks for any renderer. Offline master fallback only for legacy reports."""
@@ -166,9 +193,10 @@ def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40
     ref = decode(reference) if reference is not None and times else None
     digest = fingerprint(reference) if ref is not None else None
     rows = {}
+    offline = saved_rows is not None and not Path(master).exists()
     for name in (master, preview):
         path = Path(name)
-        if saved_rows is not None and name == master and not path.exists():
+        if name == master and offline:
             require(ref is None, 'reference check requires both files')
             rows[name] = saved_rows[name]
             continue
@@ -182,6 +210,8 @@ def verify_pair(master, preview, n, fps, times=(), *, size=None, tolerance_ms=40
     if size is None:
         size = tuple(rows[master][k]//2 for k in ('width','height'))
     check_pair(rows[master], rows[preview], Path(preview), n, fps, size)
+    rows[preview]['picture'] = (dict(frames=0, skipped='offline master') if offline else
+                                compare_picture(master, preview, n, fps, size))
     return rows
 
 
@@ -198,25 +228,39 @@ def normalize(key, n, fps):
     return normalize_mix(key+'.wav', key+'.m4a', n, fps)
 
 
-def normalize_mix(src, dest, n, fps):
+def validate_mix(src, n, fps):
+    samples = round(n*SR/fps)
     try:
         with wave.open(str(src)) as f:
             rate, channels, frames = f.getframerate(), f.getnchannels(), f.getnframes()
+            # A truncated file can still advertise the original WAV data length.
+            if frames >= samples:
+                f.setpos(samples-1)
+                require(len(f.readframes(1)) == channels*f.getsampwidth(), 'truncated WAV data')
     except wave.Error:  # IEEE float WAV used by NumPy/SciPy mixers
         from scipy.io import wavfile
         rate, data = wavfile.read(src, mmap=True)
-        frames, channels = data.shape
+        frames, channels = data.shape if data.ndim == 2 else (len(data), 1)
     require((rate, channels) == (SR, 2), 'expected stereo 48 kHz WAV')
-    samples = round(n*SR/fps)
-    trim = '' if frames == samples else f'apad,atrim=end_sample={samples},'
+    require(frames >= samples, f'short mix: {frames} samples, expected at least {samples}')
+    return frames, samples
+
+
+def normalize_mix(src, dest, n, fps):
+    frames, samples = validate_mix(src, n, fps)
+    trim = '' if frames == samples else f'atrim=end_sample={samples},'
     target = trim+'loudnorm=I=-14:TP=-2.6:LRA=9'
     meter = run('-i', src, '-vn', '-af', target+':print_format=json', '-f', 'null', '-')
     stats = json.loads(re.search(rb'{\s*"input_i".*?}', meter.stderr, re.S)[0])
     filt = target+(':measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}'
                    ':measured_thresh={input_thresh}:offset={target_offset}:linear=true').format(**stats)
+    # loudnorm can timestamp its partial last block on a 100 ms boundary.
+    # At 9.25 s we measured 444000 decoded samples but a 446640-tick AAC end.
+    # Re-clock only our continuous, normalized WAV, never incoming media at audit.
+    clock = f',aresample={SR},asetpts=N/SR/TB'
     for limit in (.67, .57, .48):
         limiter = f',aresample=192000,alimiter=limit={limit}:level=0:attack=5:release=58:latency=1'
-        run('-i', src, '-af', filt+limiter, '-ar', SR, '-c:a', 'aac', '-b:a', '192k', dest)
+        run('-i', src, '-af', filt+limiter+clock, '-ar', SR, '-c:a', 'aac', '-b:a', '192k', dest)
         _, tp = audit.measure_loudness(str(dest))
         if tp is not None and tp <= -1.25:
             break
@@ -261,17 +305,16 @@ def stills(base, n, fps, marks, cover):
     return longest
 
 
-def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
+@contextmanager
+def _stage_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
                 budget=18950, copy_audio=False, tolerance_ms=40, reference=None,
-                replace=False, keep_audio=None):
-    """Mux a finished 1080p picture with a WAV or a previously approved AAC stream.
-
-    Stage both outputs until verification succeeds. Return rows indexed by output names.
-    """
+                replace=False, keep_audio=None, extras=()):
+    """Keep the entire delivery private until all checks and sidecars succeed."""
     master, preview = str(master), str(preview)
     targets = [Path(master), Path(preview)]
     if keep_audio:
         targets.append(Path(keep_audio))
+    targets.extend(extras)
     require(n > 0 and fps > 0 and budget > 0, 'invalid duration or bitrate budget')
     require(size in ((540, 960), (960, 540)), 'invalid preview size')
     times = tuple(times)
@@ -280,13 +323,9 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
     outputs = {p.resolve() for p in targets}
     require(len(outputs) == len(targets) and outputs.isdisjoint(sources), 'overlapping files')
     require(len({p.parent.resolve() for p in targets[:2]}) == 1, 'use one output directory')
-    for p in targets:
-        require(not p.is_symlink() and (not p.exists() or (replace and p.is_file())),
-                f'output already exists or unsafe: {p}')
-    folder = targets[0].parent
-    folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder) as d:
-        big, small, audio = [Path(d)/f for f in ('master.mp4','preview.mp4','audio.m4a')]
+    with stage_outputs(targets, replace=replace) as staged:
+        big, small = [staged[p] for p in targets[:2]]
+        audio = staged[Path(keep_audio)] if keep_audio else big.parent/'.mix.m4a'
         if copy_audio:
             run('-i', mix, '-map', '0:a:0', '-c:a', 'copy', audio)
         else:
@@ -303,26 +342,57 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
             rate = int(rate*.8)
         rows = verify_pair(big, small, n, fps, times, size=size, tolerance_ms=tolerance_ms,
                            reference=(reference or mix) if times else None)
-        for src, dst in zip((big, small, audio), targets):
-            if replace:
-                src.replace(dst)
-            else:
-                # Exclusive creation even if a concurrent job claimed the name.
-                os.link(src, dst)
-        return {master: rows[big], preview: rows[small]}
+        yield {master: rows[big], preview: rows[small]}, staged
+
+
+def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
+                budget=18950, copy_audio=False, tolerance_ms=40, reference=None,
+                replace=False, keep_audio=None):
+    """Mux a finished 1080p picture with a WAV or an approved AAC stream."""
+    with _stage_pair(video, mix, master, preview, n, fps, times, size=size, budget=budget,
+                     copy_audio=copy_audio, tolerance_ms=tolerance_ms, reference=reference,
+                     replace=replace, keep_audio=keep_audio) as (rows, _):
+        return rows
+
+
+def delivery_targets(key, n, fps, cover, *, receipt=True):
+    """The complete write set, shared by resume preflight and actual delivery."""
+    base = 'out/'+key
+    files = dict(master=Path(base+'_master.mp4'), preview=Path(base+'.mp4'),
+                 audio=Path(key+'.m4a'), sheet=Path(base+'_sheet.jpg'), listen=Path(base+'.mp3'))
+    if 0 <= round(cover*fps) < n:  # B009 uses a separately painted cover.
+        files['cover'] = Path(base+'.jpg')
+    files['audit'] = Path(base+'_audit.json')
+    if receipt:
+        files['receipt'] = Path(base+'_inputs.json')
+    return files
 
 
 def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, audio=None,
-            tolerance_ms=40, reference=None):
-    base = 'out/'+key
-    master, pre = base+'_master.mp4', base+'.mp4'
-    rows = export_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
-                       size=size, budget=budget, copy_audio=bool(audio), replace=True,
-                       tolerance_ms=tolerance_ms, reference=reference, keep_audio=key+'.m4a')
-    rows[pre]['longest_repeat_frames'] = stills(base, n, fps, marks, cover)
-    run('-i', pre, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', base+'.mp3')
-    Path(base+'_audit.json').write_text(json.dumps(rows, indent=2))
-    return rows
+            tolerance_ms=40, reference=None, inputs=None, stereo_listen=False, replace=True):
+    files = delivery_targets(key, n, fps, cover, receipt=inputs is not None)
+    master, pre = files['master'].as_posix(), files['preview'].as_posix()
+    listen, report = files['listen'], files['audit']
+    extras = [v for k, v in files.items() if k not in ('master', 'preview', 'audio')]
+    if inputs is not None:
+        receipt = files['receipt']
+        before = inputs()
+    with _stage_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
+                     size=size, budget=budget, copy_audio=bool(audio), replace=replace,
+                     tolerance_ms=tolerance_ms, reference=reference, keep_audio=files['audio'],
+                     extras=extras) as (rows, staged):
+        movie = staged[Path(pre)]
+        rows[pre]['longest_repeat_frames'] = stills(str(movie.with_suffix('')), n, fps, marks, cover)
+        if stereo_listen:
+            run('-i', staged[Path(master)], '-vn', '-ar', SR, '-ac', 2, '-b:a', '224k', staged[listen])
+        else:
+            run('-i', movie, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', staged[listen])
+        staged[report].write_text(json.dumps(rows, indent=2))
+        if inputs is not None:
+            require(before == inputs(), 'render inputs changed during delivery')
+            meta = dict(before, audit=fingerprint(staged[report]), listen=fingerprint(staged[listen]))
+            staged[receipt].write_text(json.dumps(meta), encoding='utf-8')
+        return rows
 
 
 def export_cut(video, mix, n, fps, *, folder='out', prefix='', proof='proof', **options):
@@ -332,19 +402,19 @@ def export_cut(video, mix, n, fps, *, folder='out', prefix='', proof='proof', **
     listen = Path(proof)/(prefix+'final.mp3')
     require(not prefix or Path(prefix).name == prefix, 'invalid cut prefix')
     master, preview = [str(base/(prefix+name+'.mp4')) for name in ('master','preview')]
-    inputs = {Path(p).resolve() for p in (video, mix, options.get('reference')) if p is not None}
-    require(not inputs.intersection({report.resolve(), listen.resolve()}), 'proof overlaps input')
-    for dest in (report, listen):
-        require(not dest.is_symlink() and (not dest.exists() or options.get('replace')),
-                f'proof already exists or unsafe: {dest}')
-    report.parent.mkdir(parents=True, exist_ok=True)
-    rows = export_pair(video, mix, master, preview, n, fps, **options)
-    levels = {name: dict(LUFS=rows[path]['lufs'], dBTP=rows[path]['tp'], bytes=rows[path]['bytes'],
-                         sha256=rows[path]['sha256'], frames=n, fps=fps)
-              for name,path in [('master',master), ('preview',preview)]}
-    run('-i', master, '-vn', '-b:a', '160k', listen)
-    report.write_text(json.dumps(levels, indent=2))
-    return rows
+    with _stage_pair(video, mix, master, preview, n, fps, extras=[listen, report],
+                     **options) as (rows, staged):
+        levels = {}
+        for name, path in [('master', master), ('preview', preview)]:
+            row = rows[path]
+            levels[name] = dict(LUFS=row['lufs'], dBTP=row['tp'], bytes=row['bytes'],
+                                sha256=row['sha256'], frames=n, fps=fps, peaks=row['peaks'])
+            for field in ('matches', 'reference_sha256', 'picture'):
+                if field in row:
+                    levels[name][field] = row[field]
+        run('-i', staged[Path(master)], '-vn', '-b:a', '160k', staged[listen])
+        staged[report].write_text(json.dumps(levels, indent=2))
+        return rows
 
 
 def main():
@@ -360,19 +430,30 @@ def main():
     parser.add_argument('--landscape', action='store_true', help='Export a 960x540 preview')
     parser.add_argument('--reference', help='Independent, aligned reference mix for event checks')
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--events', type=Path, help='JSON with an anchors array in frames')
+    group.add_argument('--events', type=Path, help='JSON with frame anchors and optional fps and frames')
     group.add_argument('--anchors', type=int, nargs='+', help='Frame numbers of discrete hits')
     parser.add_argument('--tolerance-ms', type=float, default=40)
     args = parser.parse_args()
-    frames = args.anchors or []
-    if args.events:
-        frames = json.loads(args.events.read_text(encoding='utf-8-sig'))['anchors']
-        require(isinstance(frames, list) and frames and all(type(f) is int for f in frames),
-                'expected non-empty anchors list of frame numbers')
-    if args.reference and not frames:
-        parser.error('--reference requires event anchors')
     if args.fps <= 0 or args.frames <= 0:
         parser.error('expected positive fps and frame count')
+    frames = args.anchors or []
+    if args.events:
+        try:
+            events = json.loads(args.events.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError) as exc:
+            parser.error(f'cannot read --events: {exc}')
+        if not isinstance(events, dict):
+            parser.error('--events requires a JSON object')
+        for key, expected in [('fps', args.fps), ('frames', args.frames)]:
+            if key in events and (type(events[key]) is not int or events[key] != expected):
+                parser.error(f'--events {key}={events[key]!r} does not match --{key} {expected}')
+        frames = events.get('anchors')
+        if not isinstance(frames, list) or not frames:
+            parser.error('--events requires a non-empty anchors list')
+    if any(type(i) is not int or not 0 <= i < args.frames for i in frames):
+        parser.error(f'expected integer anchor frames from 0 to {args.frames-1}')
+    if args.reference and not frames:
+        parser.error('--reference requires event anchors')
     opts = dict(n=args.frames, fps=args.fps, times=[f/args.fps for f in frames],
                 reference=args.reference, tolerance_ms=args.tolerance_ms)
     if args.mode == 'export':

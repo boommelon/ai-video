@@ -1,4 +1,4 @@
-"""Run on the rendering workstation. The Windows base directory is a verbatim copy of the five _lib modules."""
+"""Run on the rendering workstation. The Windows base directory is a copy of the Canvas modules listed in docs/TECH_TOOLS.md."""
 import base64, io, json, sys
 from pathlib import Path
 from PIL import Image
@@ -26,14 +26,11 @@ def anchors(page,i):
 def mix(page,i,key,duration):
     import sound
     sound.mix(event_list(page),key,duration)
-class Film(Batch):
-    def movie(self,page,i):
-        rows=super().movie(page,i)
-        limits=page.evaluate('bounds')
-        require(limits[0]>=28 and limits[1]>=56 and limits[2]<=456 and limits[3]<=768,'unsafe composite')
-        Path('proof/text_bounds.json').write_text(json.dumps(dict(frames=630,extents=limits,canvas=self.size)))
-        return rows
-batch=Film([KEY],[KEY],[630],lambda i:[f/30 for f in marks],[-1],mix,anchors,source,budget=18200)
+def validate_picture(page,i):
+    limits=page.evaluate('bounds')
+    require(limits[0]>=28 and limits[1]>=56 and limits[2]<=456 and limits[3]<=768,'unsafe composite')
+    Path('proof/text_bounds.json').write_text(json.dumps(dict(frames=630,extents=limits,canvas=batch.size)))
+batch=Batch([KEY],[KEY],[630],lambda i:[f/30 for f in marks],[-1],mix,anchors,source,budget=18200,validate_picture=validate_picture,stereo_listen=True)
 def proof():
     with batch.scene(2) as p:
         event_list(p)
@@ -51,8 +48,6 @@ def proof():
         data=p.evaluate("""()=>{cover();return cv.toDataURL('image/jpeg',.98).split(',')[1]}""")
         Path('out/minority.jpg').write_bytes(base64.b64decode(data))
         print('proof text extents',p.evaluate('bounds'))
-def finish():
-    run('-i','out/minority_master.mp4','-vn','-ar',48000,'-ac',2,'-b:a','224k','out/minority.mp3')
 def check():
     require(Path('out/minority_master.mp4').is_file(),'master required')
     rows=verify(KEY,630,30,anchors(None,0))
@@ -85,9 +80,7 @@ if __name__=='__main__':
     elif mode in ['movie','resume']:
         # Movie uses the same safe-zone assertions on every frame.
         batch.main() if mode=="movie" else batch.resume([KEY])
-        finish()
     elif mode=='mix':
         mix(None,0,KEY,21)
         batch.finish(KEY,630,30,batch.marks(0))
-        finish()
     else: raise SystemExit('expected proof, movie, resume, mix, verify')

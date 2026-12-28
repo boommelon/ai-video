@@ -27,7 +27,6 @@ import math
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import tempfile
 from itertools import accumulate
@@ -40,18 +39,10 @@ from scipy.io import wavfile
 SR_DEFAULT = 48000
 
 
-def find_ffmpeg() -> str:
-    cand = (
-        os.environ.get("FFMPEG"),
-        os.path.expanduser("~/bin/ffmpeg"),
-        "/home/runner/bin/ffmpeg",
-        r"E:\tools\video-ops\venv\Scripts\ffmpeg.exe",
-        shutil.which("ffmpeg"),
-    )
-    for c in cand:
-        if c and os.path.isfile(c):
-            return c
-    return "ffmpeg"
+if __package__:
+    from .media_tools import find_ffmpeg
+else:
+    from media_tools import find_ffmpeg
 
 
 FF = find_ffmpeg()

@@ -1,6 +1,8 @@
 """Regression tests for opt-in creative choices. No rendering, network or inference."""
 import contextlib
 import io
+import shlex
+import wave
 from itertools import product
 import json
 from pathlib import Path
@@ -112,19 +114,34 @@ class CreativeDefaultsTests(unittest.TestCase):
         ep = studio.load_episode(proj)
         ep["tts"].update(enabled=True, chunks=[{"id": k, "text": "你好"} for k in ("a", "b")])
         studio.write_json(proj / "episode.json", ep)
+        receipt = {"files": []}
+
         def fake_run(args, **kwargs):
-            if args[0] == "sftp" and kwargs["input"].startswith(b"get "):
-                for k in ("a", "b"):
-                    (proj / "audio" / "chunks" / f"{k}.wav").write_bytes(b"mock")
+            if args[0] != "sftp":
+                return
+            lines = [shlex.split(s) for s in kwargs["input"].decode().splitlines()]
+            if lines[0][0] == "put":
+                receipt["job_sha"] = studio.sha256_file(Path(lines[1][1]))
+                return
+            path = Path(lines[1][2])
+            with wave.open(str(path), "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(bytes([1, 0]) * 8)
+            receipt["files"].append(dict(slot=0, frames=8, rate=24000, sha=studio.sha256_file(path)))
+            studio.write_json(Path(lines[0][2]), receipt)
+
         with patch.object(studio.subprocess, "run", side_effect=fake_run) as run:
-            self.assertEqual(studio.cmd_tts(proj)["synthesized"], ["a", "b"])
+            result = studio.cmd_tts(proj)
+        self.assertEqual(result["synthesized"], ["a"])
+        self.assertEqual(result["reused"], ["b"])
         upload, remote, download = run.call_args_list
         self.assertEqual(remote.args[0][:2], ["ssh", "render-host"])
         for call in (upload, download):
             self.assertEqual(call.args[0], ["sftp", "-R", "2", "-B", "16384", "-b", "-", "render-host"])
             self.assertEqual(len(call.kwargs["input"].splitlines()), 2)
-        self.assertIn('"/E:/tools/tts/CosyVoice/_studio_tts_job.json"', upload.kwargs["input"].decode())
-        self.assertIn('get "/E:/tools/tts/CosyVoice/out_studio_test/a.wav" "', download.kwargs["input"].decode())
+        batch = result["batch"]
+        self.assertIn(f'"/E:/tools/tts/CosyVoice/{batch}.json"', upload.kwargs["input"].decode())
+        self.assertIn(f'get "/E:/tools/tts/CosyVoice/{batch}/0.wav" "', download.kwargs["input"].decode())
 
     def test_ecg_strict_without_explicit_minimum_is_advisory(self):
         argv = ["visual_ecg.py", "hold.mp4", "--out-dir", str(self.root), "--strict"]

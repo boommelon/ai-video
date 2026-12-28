@@ -1,6 +1,10 @@
 # A 线运镜与定向修复
 
-有锁帧时间线的 A 线 16:9 工程通过 studio.py render 默认先产出 .source.mp4，再从它生成主片和 .edl.json。B 线不启用。旧工程可在 episode.json 设 camera 为 false。帧预览仍看 Remotion，最终 QA 从编码后视频解码。已有缓存需要在实验副本重渲。cue.camera 可提供 action、归一化 focus [x,y]、code 字符串数组，或相对输出目录的 clip、left_clip、right_clip。素材仅使用审核过的本地文件。缺少素材时保留原片，用推拉、画中画或明暗构图。cue.camera 的动作以该条字幕期间的最近计划切点触发。
+符合 studio.camera_enabled 条件的 A 线 16:9 工程，有锁帧时间线且在 episode.json 显式设 camera 为 true 时，studio.py render 先产出 .source.mp4，再从它生成主片和 .edl.json。默认关闭，B 线不启用。帧预览仍看 Remotion，最终 QA 从编码后视频解码。已有缓存需要在实验副本重渲。cue.camera 可提供 action、归一化 focus [x,y]、code 字符串数组，或相对输出目录的 clip、left_clip、right_clip。素材仅使用审核过的本地文件。未指定插片时可使用原片做推拉、画中画或明暗构图。已指定插片若缺文件、缺帧或双栏只填一侧则停止。详见[插片与动作的连续性复测](../docs/INFRA.md)。cue.camera 的动作以该条字幕期间的最近计划切点触发。
+
+通用剪辑表的 `title` 仅作记录。只有显式传入 `--shots` 或 `camera_shots` 才启用 1280×720 的旧分镜模板。指定的单片或左右双片优先于模板素材，两种插片方式不能混填。合成器每帧检查画幅和 RGB 模式，异常时不发布画面或剪辑表。
+
+原片有音轨时保留原声与拟音混合，原片没有音轨时保持无声。若时间线明确声明 `hasAudio: true` 而原片缺少音轨，合成会中止，避免误交付丢失混音的版本。
 
 在 ai-video 根目录，用同一份锁帧时间线复测 017。运行以下命令前确认 017-v2/out 下已有两个 Evidence MP4、quota.png 及原片的 before.surgery.json。
 

@@ -2,7 +2,6 @@
 """Regression & safety tests for _lib/studio.py, _lib/publish_waymark.py, and _lib/audit_v3.py."""
 from __future__ import annotations
 
-import json
 import pathlib
 import sys
 import tempfile
@@ -14,6 +13,43 @@ sys.path.insert(0, str(HERE))
 
 import studio  # noqa: E402
 import publish_waymark as PW  # noqa: E402
+
+
+def synthetic_review(run, card, beats, revision=1, by="owner"):
+    """Build local byte fixtures only. No renderer, account or real approval."""
+    from vibe_preview import inspect_run
+
+    for folder in ("src", "shots", "renders"):
+        (run / folder).mkdir(parents=True, exist_ok=True)
+    studio.write_json(run / "selected.json", {"by": by, "card": card})
+    studio.write_json(run / "storyboard.json", {
+        "id": card["id"], "theme": card["theme"], "revision": revision, "beats": beats,
+    })
+    for beat in beats:
+        (run / "src" / (beat["shot_id"] + ".tsx")).write_bytes(b"export const Draft = () => null;")
+    plan = inspect_run(run)
+    shots = {}
+    for name, shot in plan.shots.items():
+        path = run / "shots" / (name + ".mp4")
+        path.write_bytes(name.encode())
+        shots[name] = {"source": shot.source, "contract": shot.contract, "frames": shot.frames,
+                       "file": path.relative_to(run).as_posix(), "sha256": studio.sha256_file(path)}
+    draft = run / "renders" / "draft.mp4"
+    draft.write_bytes(b"synthetic draft")
+    studio.write_json(run / "preview.json", {
+        **plan.manifest(shots), "file": "renders/draft.mp4", "sha256": studio.sha256_file(draft),
+    })
+    studio.write_json(run / "review.json", {
+        **inspect_run(run).review_key(), "decision": "pass", "reviewer": "owner", "note": "synthetic test",
+    })
+
+
+def record_render(proj):
+    ep = studio.load_episode(proj)
+    sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
+    sheet.write_bytes(b"test sheet")
+    studio.save_stage(proj, "render", dict(status="done", src_sha=studio._src_tree_sha(proj),
+                      mp4_sha=studio.sha256_file(proj / ep["output_mp4"]), sheet_sha=studio.sha256_file(sheet)))
 
 
 class StudioPipelineTests(unittest.TestCase):
@@ -61,22 +97,28 @@ class StudioPipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tdp = pathlib.Path(td)
             run_dir = tdp / "vibe_run"
-            (run_dir / "src").mkdir(parents=True)
-            (run_dir / "src" / "hook.tsx").write_text("export const Draft = () => null;", encoding="utf-8")
-            studio.write_json(run_dir / "selected.json", {"by": "engineering-fixture", "card": {"id": "b002-bird", "title": "纸鸟", "theme": "松手"}})
-            studio.write_json(run_dir / "storyboard.json", {"revision": 1, "beats": [{"shot_id": "hook", "start_s": 0.0, "end_s": 2.0, "action": "抬翅"}]})
-            studio.write_json(run_dir / "preview.json", {"revision": 1, "sha256": "abc123"})
-            studio.write_json(run_dir / "review.json", {"decision": "pass", "reviewer": "owner", "preview_sha256": "abc123", "note": "看懂了"})
-
-            # Fixture selection must be blocked
+            proj = tdp / "b002-prod"
+            card = {"id": "b002-bird", "title": "纸鸟", "theme": "松手"}
+            beats = [{"shot_id": "hook", "start_s": 0.0, "end_s": 2.0, "action": "抬翅"}]
+            synthetic_review(run_dir, card, beats, by="engineering-fixture")
             with self.assertRaises(ValueError):
-                studio.cmd_promote(tdp / "b002-prod", run_dir)
+                studio.cmd_promote(proj, run_dir)
 
-            # Real owner selection + owner pass succeeds
-            studio.write_json(run_dir / "selected.json", {"by": "owner", "card": {"id": "b002-bird", "title": "纸鸟", "theme": "松手"}})
-            res = studio.cmd_promote(tdp / "b002-prod", run_dir)
-            self.assertTrue(res["ok"])
+            synthetic_review(run_dir, card, beats)
+            # Neither stale footage, modified source nor metadata-only records may promote.
+            for path in ("renders/draft.mp4", "shots/hook.mp4", "src/hook.tsx", "preview.json"):
+                with self.subTest(path=path):
+                    target = run_dir / path
+                    original = target.read_bytes()
+                    target.write_bytes(b'{"revision":1}' if path.endswith(".json") else b"changed")
+                    with self.assertRaises(ValueError):
+                        studio.cmd_promote(proj, run_dir)
+                    self.assertFalse(proj.exists())
+                    target.write_bytes(original)
+            (run_dir / "src" / "rejected.tsx").write_bytes(b"other draft")
+            res = studio.cmd_promote(proj, run_dir)
             self.assertEqual(res["shots_copied"], 1)
+            self.assertFalse((proj / "src/roughcut_shots/rejected.tsx").exists())
             ep = studio.load_episode(tdp / "b002-prod")
             self.assertEqual(ep["design_mode"], "blank")
             self.assertNotIn("style", ep)
@@ -106,6 +148,10 @@ class StudioPipelineTests(unittest.TestCase):
             Image.new("RGB", (1920, 1080), (240, 240, 240)).save(proj / "out" / "cover_ep_check_xhs_16x9.jpg")
             ep["publish"]["xhs"]["body"] = "完整避坑清单放评论区，欢迎交流。"
             studio.write_json(proj / "episode.json", ep)
+            orphan = PW.preflight_check(proj, "xhs")
+            self.assertFalse(orphan["ok"])
+            self.assertIn("stale Studio render", str(orphan["blocking_checks"]))
+            record_render(proj)
             chk2 = PW.preflight_check(proj, "xhs")
             self.assertTrue(chk2["ok"])
 
@@ -148,6 +194,7 @@ class StudioPipelineTests(unittest.TestCase):
             ep["tts"]["chunks"] = [{"id": "01_hook", "text": "昨天发视频翻车了，折腾三小时重做。", "gap_after": 0.35}]
             studio.write_json(proj / "episode.json", ep)
 
+            record_render(proj)
             # Auto-derived zhihu/kuaishou/youtube copies scrub cross-platform names and superlatives
             for plat in ("zhihu", "kuaishou", "youtube"):
                 chk = PW.preflight_check(proj, plat)
@@ -384,35 +431,17 @@ class StudioPipelineTests(unittest.TestCase):
     def test_b_line_promote_adaptive_and_brief(self):
         with tempfile.TemporaryDirectory() as td:
             run_dir = pathlib.Path(td) / "vibe-run"
-            (run_dir / "src").mkdir(parents=True)
-            (run_dir / "src" / "Shot1.tsx").write_text("export const Shot1 = () => null;\n", encoding="utf-8")
-            sha = "abc123previewsha"
-            studio.write_json(
-                run_dir / "selected.json",
-                {
-                    "by": "owner",
-                    "card": {
-                        "id": "b002_paper_bird",
-                        "title": "折翼纸鸟与微风",
-                        "theme": "放手反而能飞得更远",
-                        "metaphor": "折纸飞鸟",
-                    },
-                },
+            synthetic_review(
+                run_dir,
+                {"id": "b002_paper_bird", "title": "折翼纸鸟与微风",
+                 "theme": "放手反而能飞得更远", "metaphor": "折纸飞鸟"},
+                [
+                    {"shot_id": "s1", "start_s": 0.0, "end_s": 3.0, "subject": "折纸飞鸟", "action": "在掌心微微颤动试图起飞", "audio_cue": "paper_rustle"},
+                    {"shot_id": "s2", "start_s": 3.0, "end_s": 6.0, "subject": "透明玻璃罩", "action": "罩落压低气流导致翅膀折损", "audio_cue": "0.4s silence + low_boom"},
+                    {"shot_id": "s3", "start_s": 6.0, "end_s": 8.0, "subject": "掌心松开后的纸鸟", "action": "乘上升气流穿出暗室飞向亮光", "audio_cue": "warm_chord_lift"},
+                ],
+                revision=2,
             )
-            studio.write_json(
-                run_dir / "storyboard.json",
-                {
-                    "revision": 2,
-                    "beats": [
-                        {"shot_id": "s1", "start_s": 0.0, "subject": "折纸飞鸟", "action": "在掌心微微颤动试图起飞", "audio_cue": "paper_rustle"},
-                        {"shot_id": "s2", "start_s": 3.0, "subject": "透明玻璃罩", "action": "罩落压低气流导致翅膀折损", "audio_cue": "0.4s silence + low_boom"},
-                        {"shot_id": "s3", "start_s": 6.0, "subject": "掌心松开后的纸鸟", "action": "乘上升气流穿出暗室飞向亮光", "audio_cue": "warm_chord_lift"},
-                    ],
-                },
-            )
-            studio.write_json(run_dir / "preview.json", {"revision": 2, "sha256": sha})
-            studio.write_json(run_dir / "review.json", {"decision": "pass", "reviewer": "owner", "preview_sha256": sha, "note": "情绪到位"})
-
             proj = pathlib.Path(td) / "b002-paper-bird"
             res = studio.cmd_promote(proj, run_dir, design="adaptive")
             self.assertEqual(res["design_mode"], "adaptive")

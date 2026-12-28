@@ -1,0 +1,6 @@
+{
+  "fps": 24, "frames": 192,
+  "launch": 36, "swing": 84, "apex": 103,
+  "contact": 108, "compression": 111, "counter": 119, "release": 123,
+  "wide": 132, "gates": [144, 153, 162]
+}

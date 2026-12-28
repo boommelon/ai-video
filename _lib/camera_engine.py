@@ -1,11 +1,17 @@
 """A-line compositor. All shot decisions use seconds on the original audio clock."""
-import json,subprocess,os,math,sys,wave,tempfile
+import json,math,subprocess,wave
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from functools import lru_cache
-from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageEnhance
+from PIL import Image,ImageDraw,ImageFont
 import numpy as np
-from camera_plan import accents,schedule,surgery
-FF=os.getenv('FFMPEG',str(Path.home()/'bin/ffmpeg'))
+if __package__:
+ from .camera_plan import accents,surgery
+ from .media_tools import find_ffmpeg, stage_outputs
+else:
+ from camera_plan import accents,surgery
+ from media_tools import find_ffmpeg, stage_outputs
+FF = find_ffmpeg()
 W,H=1280,720
 ink='#0e2030';mint='#65ffd1';red='#ff513c';paper='#f6f2e6'
 @lru_cache(None)
@@ -33,7 +39,7 @@ def plan(src,d,fps,tl,stamps,sheet=None,shots=None):
   for item in q['edits']:
    cue=next((c for c in cues if c['t0']<=item['t']<c['t1']),{})
    spec=cue.get('camera') or {}
-   for k in ('focus','code','clip','action','left_clip','right_clip'):
+   for k in ('focus','code','clip','action','left_clip','right_clip','title'):
     if k in spec:item[k]=spec[k]
    if item['source']=='turn' and 'action' not in spec:item['action']='impact'
  rows=q['edits']
@@ -44,28 +50,100 @@ def plan(src,d,fps,tl,stamps,sheet=None,shots=None):
  last=0
  for r in rows:
   if r['t']<last-1e-4 or r['end']<=r['t'] or r['end']>d+.12:raise ValueError('invalid interval')
+  r.setdefault('foley','click')
   last=r['end']
  return rows
-@lru_cache(4)
-def clip(path):
- raw=subprocess.check_output([FF,'-nostdin','-v','error','-i',path,'-t','4','-vf','fps=12,scale=960:540','-f','rawvideo','-pix_fmt','rgb24','-'])
- return np.frombuffer(raw,np.uint8).reshape(-1,540,960,3)
-def scene(r,t,base,assets):
+@contextmanager
+def frames_at_rate(path, size, fps, count=None, *, native_start=None):
+ """Fit display aspect. Native range reads never resample, even with a different supplied fps."""
+ w,h=size
+ if native_start is None:
+  timing=f"setpts=PTS-STARTPTS,fps={fps}"
+ else:
+  if type(native_start) is not int or native_start<0:
+   raise ValueError('native_start must be a nonnegative frame index')
+  timing=f"trim=start_frame={native_start},setpts=PTS-STARTPTS"
+ filters=(f"{timing},"
+          f"scale=w='max(1,round(min({w},{h}*dar)))':h='max(1,round(min({h},{w}/dar)))',"
+          f"format=rgb24,setsar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x0e2030")
+ command=[FF,'-nostdin','-v','error','-xerror','-threads','1','-filter_threads','1','-i',str(path),
+          '-map','0:v:0','-vf',filters,'-threads','1','-f','rawvideo','-pix_fmt','rgb24']
+ if native_start is not None:command.extend(['-fps_mode','passthrough'])
+ if count is not None:command.extend(['-frames:v',str(count)])
+ command.append('-')
+ with subprocess.Popen(command,stdout=subprocess.PIPE) as decoder:
+  def read():
+   raw=decoder.stdout.read(w*h*3)
+   if not raw and decoder.wait()==0:return None
+   if len(raw)!=w*h*3:raise ValueError(f'{path}: incomplete decode')
+   return Image.frombytes('RGB',size,raw)
+  try:
+   yield read
+  finally:
+   # An insert can end before its source does. Close it immediately at the cut.
+   if decoder.poll() is None:
+    decoder.kill()
+    decoder.wait()
+
+
+class Inserts(ExitStack):
+ """At most one pair of running inserts. Entering a new edit restarts its local clock."""
+ def __init__(self,assets,fps):
+  super().__init__()
+  self.assets,self.fps=assets,fps
+  self.edit=None
+  self.readers={}
+
+ def at(self,edit,t):
+  if edit is not self.edit:
+   self.close()
+   self.readers.clear()
+   self.edit=edit
+  if edit is None:return
+  # Same inclusive edge tolerance as locate(). The first *output* sample is source F0.
+  first=math.ceil((edit['t']-1e-5)*self.fps)
+  local=max(0,round(t*self.fps)-first)
+  count=math.ceil((edit['end']-1e-5)*self.fps)-first
+
+  def frame(name,size):
+   key=name,size
+   if key not in self.readers:
+    read=self.enter_context(frames_at_rate(self.assets/name,size,self.fps,count))
+    self.readers[key]=(read,-1,None)
+   read,index,image=self.readers[key]
+   while index<local:
+    image=read()
+    index+=1
+    if image is None:
+     raise ValueError(f'{name}: missing frame {index} at {t:.4f}s. Shorten this edit or supply a longer clip.')
+   self.readers[key]=(read,index,image)
+   return image
+  return frame
+
+
+def scene(r,t,base,assets,insert=None,*,legacy=False):
  if not r:return base
+ if insert is None:
+  # Legacy callers sample isolated stills. The renderer always passes its actual clock.
+  with Inserts(assets,30) as standalone:
+   return scene(r,t,base,assets,standalone.at(r,t),legacy=legacy)
  u=max(0,t-r['t']);p=min(1,u/(r['end']-r['t']));ease=1-(1-p)**2
- mode=r['action'];title=r.get('title');arg=r.get('arg')
- if not title:
-  width,height=base.size
-  if mode=='vs' and r.get('left_clip') and r.get('right_clip'):
-   out=Image.new('RGB',base.size,'white')
-   for i,k in enumerate(('left_clip','right_clip')):
-    frames=clip(str(assets/r[k]))
-    frame=Image.fromarray(frames[min(len(frames)-1,int(u*12))])
-    out.paste(ImageOps.fit(frame,(width//2-2,height)),(i*(width//2+2),0))
-   return out
+ mode=r['action'];title=r.get('title') or '';arg=r.get('arg')
+ width,height=base.size
+ # Explicit footage wins over the storyboard. A title never selects a template.
+ if r.get('left_clip') or r.get('right_clip'):
+  if not (r.get('left_clip') and r.get('right_clip')):
+   raise ValueError('vs requires both left_clip and right_clip')
   if r.get('clip'):
-   frames=clip(str(assets/r['clip']))
-   return Image.fromarray(frames[min(len(frames)-1,int(u*12))]).resize(base.size)
+   raise ValueError('choose clip or left_clip and right_clip, not both')
+  out=Image.new('RGB',base.size,'white')
+  for i,k in enumerate(('left_clip','right_clip')):
+   frame=insert(r[k],(width//2-2,height))
+   out.paste(frame,(i*(width//2+2),0))
+  return out
+ if r.get('clip'):
+  return insert(r['clip'],base.size)
+ if not legacy:
   if mode=='zoom':
    x,y=r.get('focus',[.5,.5])
    detail=push(base,1+1.5*ease,x,y)
@@ -122,10 +200,7 @@ def scene(r,t,base,assets):
   text(im,72,60,title,43,'white');text(im,1205,62,f'{arg}  /  {z:.1f}×',26,mint,'rm')
   return im
  if mode in ('vs','terminal'):
-  frames=clip(str(assets/('EvidenceVS.mp4' if mode=='vs' else 'EvidenceFullBleed.mp4')))
-  im=Image.fromarray(frames[min(len(frames)-1,int(u*12))]).resize((W,H))
-  if mode=='terminal':im=push(im,1+.06*p)
-  im=im.crop((0,0,1280,650)).resize((1280,595))
+  im=insert('EvidenceVS.mp4' if mode=='vs' else 'EvidenceFullBleed.mp4',(W,595))
   panel=Image.new('RGB',(W,H),ink);panel.paste(im);im=panel
   return im
  if mode=='impact':
@@ -189,38 +264,66 @@ def foley(rows,d,path):
   buf[a:a+len(t)]+=(.085 if hit else .038)*y+.016*noise
  with wave.open(str(path),'wb') as f:
   f.setparams((1,2,sr,0,'NONE',''));f.writeframes((buf*32767).astype('<i2').tobytes())
+def _source_has_audio(src):
+ # Read stream headers with FFmpeg only. No dependency on ffprobe or log wording.
+ header=subprocess.check_output([FF,'-nostdin','-v','error','-i',str(src),
+   '-map','0:v:0','-map','0:a:0?','-c','copy','-t','0','-f','framecrc','-'])
+ if b'#media_type 0: video' not in header:
+  raise ValueError(f'cannot inspect source streams: {src}')
+ return b'#media_type 1: audio' in header
+
 def render(src,out,tl,stamps=None,sheet=None,shots=None,preview=False):
  tl=Path(tl);meta=json.loads(tl.read_text());d=meta['durationSec'];fps=meta['fps']
  width,height=(W,H) if shots else (meta.get('width',W),meta.get('height',H))
  rows=plan(src,d,fps,tl,stamps,sheet,shots)
  assets=Path(out).parent
- Path(out).with_suffix('.edl.json').write_text(json.dumps(rows,indent=2,ensure_ascii=False))
- def paint(base,t):
-  r=locate(rows,t);im=scene(r,t,base,assets)
-  if shots and r and r['action']!='wide':caption(im,t,meta['cues'])
-  return im
- if preview:
-  montage=Image.new('RGB',(1200,676))
-  for i,t in enumerate([5.6,7.2,17.5,43]):
-   im=paint(None,t)
-   montage.paste(im.resize((600,338)),(600*(i%2),338*(i//2)))
-  montage.save(assets/'gate.jpg',quality=92);return
- with tempfile.TemporaryDirectory(dir=assets) as tmp:
-  f=Path(tmp)/'sync.wav';foley(rows,d,f)
-  read=subprocess.Popen([FF,'-nostdin','-v','error','-threads','2','-i',str(src),'-vf',f'fps={fps},scale={width}:{height}','-pix_fmt','rgb24','-f','rawvideo','-'],stdout=subprocess.PIPE)
-  write=subprocess.Popen([FF,'-nostdin','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{width}x{height}','-r',str(fps),'-i','-','-i',str(src),'-i',str(f),'-filter_complex','[1:a][2:a]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.91:level=false:latency=1[a]','-map','0:v','-map','[a]','-c:v','libx264','-threads','2','-preset','veryfast','-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',str(Path(tmp)/'render.mp4')],stdin=subprocess.PIPE)
-  n=0
-  try:
-   while True:
-    raw=read.stdout.read(width*height*3)
-    if not raw:break
-    im=paint(Image.frombytes('RGB',(width,height),raw),n/fps)
-    write.stdin.write(im.tobytes());n+=1
-    if n%300==0:print(n,flush=True)
-  finally:
-   read.stdout.close();write.stdin.close();rc=read.wait(),write.wait()
-  if any(rc) or abs(n/fps-d)>.12:raise RuntimeError((rc,n,d))
-  Path(tmp,'render.mp4').replace(out)
+ out=Path(out)
+ edl=out.with_suffix('.edl.json')
+ with frames_at_rate(src,(width,height),fps) as read, Inserts(assets,fps) as inserts:
+  def pictures():
+   n=0
+   while (base:=read()) is not None:
+    t=n/fps
+    r=locate(rows,t)
+    im=scene(r,t,base,assets,inserts.at(r,t),legacy=bool(shots))
+    if im.mode!='RGB' or im.size!=(width,height):
+     raise ValueError(f'F{n}: expected RGB {width}x{height}, got {im.mode} {im.width}x{im.height}')
+    if shots and r and r['action']!='wide':caption(im,t,meta['cues'])
+    yield im
+    n+=1
+   if abs(n/fps-d)>.12:raise RuntimeError((n,d))
+
+  if preview:
+   montage=Image.new('RGB',(1200,676))
+   targets=[round(d*fps*(i+.5)/4) for i in range(4)]
+   for n,im in enumerate(pictures()):
+    if n in targets:
+     i=targets.index(n)
+     montage.paste(im.resize((600,338)),(600*(i%2),338*(i//2)))
+   montage.save(assets/'gate.jpg',quality=92)
+   return
+  with stage_outputs([out,edl],replace=True) as staged:
+   cmd=[FF,'-nostdin','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{width}x{height}',
+        '-r',str(fps),'-i','-']
+   if _source_has_audio(src):
+    f=staged[out].parent/'sync.wav'
+    foley(rows,d,f)
+    cmd+=['-i',str(src),'-i',str(f),'-filter_complex',
+        '[1:a][2:a]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.91:level=false:latency=1[a]',
+        '-map','0:v','-map','[a]','-c:a','aac','-b:a','192k']
+   elif meta.get('hasAudio') is True:
+    raise ValueError('timeline hasAudio=true but source has no audio stream')
+   else:
+    # A silent blank composition stays silent, including automatically scheduled hits.
+    cmd+=['-map','0:v','-an']
+   cmd+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','17',
+         '-pix_fmt','yuv420p','-movflags','+faststart',str(staged[out])]
+   with subprocess.Popen(cmd,stdin=subprocess.PIPE) as writer:
+    for n,im in enumerate(pictures(),1):
+     writer.stdin.write(im.tobytes())
+     if n%300==0:print(n,flush=True)
+   if writer.returncode:raise RuntimeError(f'encoder failed: {writer.returncode}')
+   staged[edl].write_text(json.dumps(rows,indent=2,ensure_ascii=False),encoding='utf8')
 
 if __name__=='__main__':
  import argparse
