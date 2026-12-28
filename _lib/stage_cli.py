@@ -228,6 +228,34 @@ def _pose_rows(doc):
     return frames
 
 
+def _reference_actors(bundle):
+    if __package__:
+        from .stage_pose import actor_order
+    else:
+        from stage_pose import actor_order
+    actors = actor_order(bundle)
+    if not 1 <= len(actors) <= 2:
+        raise ValueError("expected one or two actors in rehearsal")
+    n = len(bundle["poses"])
+    expected = [[i] for i in range(len(actors))]
+    for f, pose in enumerate(bundle["poses"]):
+        if [p.get("person_id") for p in pose["people"]] != expected:
+            raise ValueError(f"reference person_id mismatch at F{f}")
+    cursor = 0
+    for shot in bundle["shots"]:
+        a, b = shot["start"], shot["end"]
+        if not (type(a) is type(b) is int and cursor == a < b <= n):
+            raise ValueError("expected contiguous shot boundaries")
+        cursor = b
+    if not n or cursor != n:
+        raise ValueError("shots must cover the entire rehearsal")
+    for event in bundle["events"]:
+        a, b = event["start"], event["end"]
+        if not (type(a) is type(b) is int and 0 <= a < b <= n):
+            raise ValueError("event outside rehearsal")
+    return actors
+
+
 def inspect_return(bundle, observed, max_lag):
     if __package__:
         from .pose_compare import compare
@@ -248,7 +276,7 @@ def inspect_return(bundle, observed, max_lag):
             or bundle["fps"] != observed["fps"] or len(observed["poses"]) != len(bundle["poses"])):
         raise ValueError("supply the same framing, fps and frame count, including empty detection frames")
     reference, actual = _pose_rows(bundle), _pose_rows(observed)
-    actors = list(bundle["actors"])
+    actors = _reference_actors(bundle)
     def endpoint(name):
         actor,joint = name.split(".")
         return [actors.index(actor), JOINTS.index(joint)]

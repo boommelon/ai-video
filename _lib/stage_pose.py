@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from math import cos, dist, hypot, isfinite, radians, sin
+from math import cos, dist, hypot, isclose, isfinite, radians, sin
 from re import fullmatch
 
 if __package__:
@@ -17,6 +17,17 @@ JOINTS = ("Nose", "Neck", "RShoulder", "RElbow", "RWrist", "LShoulder", "LElbow"
           "RHip", "RKnee", "RAnkle", "LHip", "LKnee", "LAnkle")
 SIDES = (("R", -1), ("L", 1))
 HAND = .08
+
+
+def actor_order(bundle):
+    """Keep pose indices, map labels and mask filenames in the same order."""
+    # Legacy bundles only recorded the insertion order of the actor object.
+    profiles = bundle["actors"]
+    names = bundle.get("actor_order", list(profiles))
+    if (not isinstance(names, list) or not all(isinstance(name, str) for name in names)
+            or len(names) != len(profiles) or set(names) != set(profiles)):
+        raise ValueError("invalid actor_order in rehearsal")
+    return names
 
 
 def _positive(x, key):
@@ -123,6 +134,30 @@ def _closest_gap(previous, relative):
     return hypot(*_add(previous,delta,max(0.,min(1.,u))))
 
 
+def validate_misses(frames, events, actors, exposure):
+    """Check final wrist paths, including the jumps between held drawings."""
+    for event in events:
+        if event["kind"] != "miss":
+            continue
+        a, b = event["a"], event["b"]
+        clearance = HAND * sum(actors[k.split(".")[0]].get("size", 1) for k in (a, b))
+        start = event["start"]
+        previous = frames[exposure[max(0, start-1)]]
+        last = _add(previous[a], previous[b], -1)
+        for f in range(start, event["end"]):
+            row = frames[exposure[f]]
+            delta = _add(row[a], row[b], -1)
+            # At a shared boundary, a touching pair can separate only if
+            # squared distance is nondecreasing from the start of the sweep.
+            if (f == start and not event.get("show_approach")
+                    and isclose(hypot(*last), clearance, abs_tol=1e-10)
+                    and sum(x * (y-x) for x, y in zip(last, delta)) >= 0):
+                last = delta
+            if _closest_gap(last, delta) <= clearance:
+                raise ValueError(f"{event['id']}: intended miss touches on the path to F{f}")
+            last = delta
+
+
 def _apply(e, actors, arms, frames, busy, attachments):
     """Constrain the two surfaces. Blend *corrections* on approach and release."""
     n = len(frames)
@@ -153,11 +188,6 @@ def _apply(e, actors, arms, frames, busy, attachments):
         pa,pb = (_add(row[k],v) for k,v in zip((a,b), offsets, strict=True))
         gap = dist(pa,pb)
         if points is None:
-            relative = _add(row[a], row[b], -1)
-            prev = frames[max(start, f-1)]
-            minimum = _closest_gap(_add(prev[a],prev[b],-1), relative)
-            if minimum <= sum(hypot(*v) for v in offsets):
-                raise ValueError(f"{e['id']}: intended miss touches on the path to F{f}")
             corrections.append(dict(frame=f, before_m=gap, after_m=gap, shift_m=0.))
             continue
         limbs = [replace(arms[f][k], offset=v) for k,v in zip((a,b), offsets, strict=True)]
@@ -206,6 +236,7 @@ def pose(scene):
             raise ValueError("empty or duplicate event name")
         ids.add(event["id"])
         reports.append(_apply(event,actors,arms,frames,busy,attachments))
+    validate_misses(frames, scene["events"], actors, range(n))
     # Bind after all final wrist paths are known, including subsequent events
     # and their blend windows, independently of the order in the source file.
     for name, wrists, offsets, transfer in attachments:

@@ -126,6 +126,30 @@ class StageTests(unittest.TestCase):
         diff=json.loads((self.project/"qc/diff.json").read_bytes())
         self.assertEqual(diff["shots"][0]["result"]["events"][0]["original"]["unknown"],"observed_a")
 
+    def test_actor_ids_survive_json_sorting_and_legacy_import(self):
+        from test_stage_bundle import rehearsal
+        bundle = compile_stage(rehearsal(),640,480)
+        expected = inspect_return(bundle,bundle,3)
+        sorted_copy = json.loads(json.dumps(bundle,sort_keys=True))
+        self.assertEqual(inspect_return(sorted_copy,bundle,3), expected)
+        bundle.pop("actor_order")
+        self.assertEqual(inspect_return(bundle,bundle,3), expected)
+        for order in (["zinc","zinc"], ["ash"], ["ash","other"]):
+            with self.assertRaisesRegex(ValueError, "actor_order"):
+                inspect_return(dict(bundle,actor_order=order),bundle,3)
+
+    def test_return_cannot_silently_skip_shots_or_events(self):
+        import copy
+        b = compile_stage(json.loads((EXAMPLES/"parry.json").read_bytes()),640,360)
+        for field,value in (("shots",b["shots"][:-1]), ("shots",b["shots"][1:]),
+                            ("shots",b["shots"]*2), ("events",[dict(b["events"][0],start=72)])):
+            with self.assertRaises(ValueError):
+                inspect_return({**b,field:value},b,3)
+        bad = copy.deepcopy(b)
+        bad["poses"][16]["people"].reverse()
+        with self.assertRaisesRegex(ValueError,"person_id"):
+            inspect_return(bad,b,3)
+
     def test_shot_local_association_and_fps(self):
         b = compile_stage(json.loads((EXAMPLES/"parry.json").read_bytes()),640,360)
         ref = dict(width=640,height=360,fps=24.,poses=json.loads(json.dumps(b["poses"])))

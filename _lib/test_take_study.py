@@ -74,6 +74,24 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(note["votes"], {"guided":1})
         self.assertIsNone(note["candidate"])
 
+    def test_mismatched_pair_still_links_known_origins(self):
+        a, b, c = trial("A"), trial("B"), trial("C")
+        b["creator"] = a["creator"]
+        b["guided"]["source"] = c["open"]["source"]
+        b["guided"]["settings"] = "changed"
+        result = summarize([a,b,c])
+        self.assertEqual(result["excluded"], ["B"])
+        note, = result["notes"]
+        self.assertEqual(note["groups"], [dict(trials=["A","C"], vote="guided")])
+        self.assertIsNone(note["candidate"])
+
+    def test_unknown_origins_are_not_shared_ids(self):
+        a, b, c, d = [trial(k) for k in "ABCD"]
+        b["scene"], d["scene"] = a["scene"], c["scene"]
+        b["creator"], d["creator"] = None, None
+        note, = summarize([a,b,c,d])["notes"]
+        self.assertEqual(note["votes"], {"guided":2})
+
     def test_pending_blocks_candidate(self):
         t = trial("C", "?", "s")
         t["guided"]["takes"].append({"id": "waiting"})

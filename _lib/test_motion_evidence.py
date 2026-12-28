@@ -52,6 +52,12 @@ class MotionEvidenceTests(unittest.TestCase):
                          [("cogvideo", "cosmos", 6, 1, 0, 1)])
         self.assertEqual(list(evidence.reversals(cases, cases[-6:], models)), [])
 
+    def test_distinguish_missing_from_empty_rules(self):
+        self.assertFalse(evidence.has_rule("[ ]"))
+        for invalid in ("", "null", "0", "[1]", "['  ']"):
+            with self.assertRaises(ValueError):
+                evidence.has_rule(invalid)
+
     def test_cli(self):
         cmd = [sys.executable, "-B", str(TOOLS / "motion_evidence.py"), "--action"]
         out = subprocess.check_output([*cmd, "punching bag"], text=True)
@@ -75,6 +81,8 @@ class MotionEvidenceTests(unittest.TestCase):
             self.assertEqual(list(evidence.reversals(cases, oi, models)),
                              [("cogvideo", "cosmos", *counts)])
             if models == evidence.MODELS:
+                self.assertEqual(evidence.joint_flags(matched, rows),
+                                 dict(joint=576, listed=64, additional=179, both=28, either=215))
                 self.assertEqual([sum(c[m].joint for c in cases) for m in models],
                                  [167, 133, 127, 93, 56])
                 self.assertEqual([sum(c[m].joint for c in oi) for m in models],

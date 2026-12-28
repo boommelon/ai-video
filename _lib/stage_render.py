@@ -11,6 +11,12 @@ import shutil
 import subprocess
 import wave
 
+if __package__:
+    from .stage_pose import actor_order
+else:
+    from stage_pose import actor_order
+
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -164,7 +170,7 @@ def export(bundle, folder, passes, stills):
 
         modes = {mode:mode for mode in passes if mode not in ("pose","masks")}
         if "masks" in passes:
-            modes.update({f"mask-{i}": f"mask:{name}" for i,name in enumerate(bundle["actors"])})
+            modes.update({f"mask-{i}": f"mask:{name}" for i,name in enumerate(actor_order(bundle))})
         for name, mode in modes.items():
             _encode(bundle, folder/(name+".mp4"), lambda i,m=mode: frame(i,m))
         for i in stills:

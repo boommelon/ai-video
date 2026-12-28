@@ -5,6 +5,12 @@ from math import ceil, dist, floor, hypot, log10, radians, tan
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 
+if __package__:
+    from .stage_pose import actor_order
+else:
+    from stage_pose import actor_order
+
+
 def _xz(p):
     return p[0], p[2]
 
@@ -100,7 +106,7 @@ def layout(bundle, frame):
     shots = [s for s in bundle["shots"] if s["start"] <= frame < s["end"]]
     if type(frame) is not int or not 0 <= frame < len(frames) or len(shots) != 1:
         raise ValueError("frame must belong to exactly one shot")
-    shot, names = shots[0], list(bundle["actors"])
+    shot, names = shots[0], actor_order(bundle)
     start, end, camera = shot["start"], shot["end"], shot["camera"]
     if not 0 <= start < end <= len(frames) or not 1 <= len(names) <= 2:
         raise ValueError("expected a valid shot with one or two actors")

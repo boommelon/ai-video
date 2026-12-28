@@ -169,6 +169,41 @@ class BundleTests(unittest.TestCase):
         with self.assertRaises(StagePlanError):
             compile_stage(scene, 80, 480)
 
+    def test_release_may_move_away_but_not_through_a_contact(self):
+        scene = rehearsal()
+        event = scene["events"][0]
+        event.update(kind="miss", end=6)
+        left, right = [.04, 1.25, 0], [.2, 1.25, 0]
+        scene["actors"]["zinc"]["LWrist"] = [[4,left],[5,[0,1.25,0]]]
+        scene["actors"]["ash"]["RWrist"] = [[4,right],[5,[.24,1.25,0]]]
+        self.assertEqual(compile_stage(scene, 640, 480)["foley"], [])
+        scene["actors"]["zinc"]["LWrist"][-1][1][0] = .24
+        scene["actors"]["ash"]["RWrist"][-1][1][0] = 0
+        with self.assertRaisesRegex(ValueError, "path to F5"):
+            compile_stage(scene, 640, 480)
+
+    def test_sweep_into_single_frame_miss(self):
+        scene = rehearsal()
+        event = scene["events"][0]
+        event.update(kind="miss", end=6, show_approach=True)
+        left, right = [0, 1.25, 0], [.24, 1.25, 0]
+        scene["actors"]["zinc"]["LWrist"] = [[4,left],[5,right]]
+        scene["actors"]["ash"]["RWrist"] = [[4,right],[5,left]]
+        with self.assertRaisesRegex(ValueError, "path to F5"):
+            compile_stage(scene, 640, 480)
+        event.update(start=0, end=1)
+        self.assertEqual(compile_stage(scene, 640, 480)["foley"], [])
+
+    def test_held_drawings_cannot_jump_through_a_miss(self):
+        scene = rehearsal()
+        scene["events"][0].update(kind="miss", end=8)
+        left, right = [0, 1.25, 0], [.24, 1.25, 0]
+        scene["actors"]["zinc"]["LWrist"] = [[5,left],[6,[.12,1.5,0]],[7,right]]
+        scene["actors"]["ash"]["RWrist"] = [[5,right],[6,[.12,1.,0]],[7,left]]
+        compile_stage(scene, 640, 480)
+        with self.assertRaisesRegex(ValueError, "path to F7"):
+            compile_stage(scene, 640, 480, drawings=6, max_hold=5)
+
     def test_crossing_inside_a_miss_between_integer_frames(self):
         scene = rehearsal()
         scene["events"][0]["kind"] = "miss"

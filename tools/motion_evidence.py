@@ -1,6 +1,7 @@
 """Slice human VideoPhy-2 ratings by matched prompt. Never opens media or URLs."""
 
 import argparse
+import ast
 import csv
 from itertools import combinations
 from pathlib import Path
@@ -64,6 +65,27 @@ def excerpt():
             yield action, scores
 
 
+def has_rule(text):
+    """The published CSV encodes each field as a Python list of strings."""
+    try:
+        rules = ast.literal_eval(text.strip())
+    except (AttributeError, SyntaxError, ValueError) as error:
+        raise ValueError("invalid rule list") from error
+    if not isinstance(rules, list) or not all(isinstance(r, str) and r.strip() for r in rules):
+        raise ValueError("invalid rule entries")
+    return bool(rules)
+
+
+def joint_flags(matched, rows):
+    """Count clips once, including the overlap with free-text annotations."""
+    joint = [s for _, _, case in matched for s in case.values() if s.joint]
+    extra = [has_rule(rows[s.record - 1]["human_violated_rules"]) for s in joint]
+    both = sum(s.flagged and flag for s, flag in zip(joint, extra, strict=True))
+    listed = sum(s.flagged for s in joint)
+    return dict(joint=len(joint), listed=listed, additional=sum(extra), both=both,
+                either=listed + sum(extra) - both)
+
+
 def match(rows, models):
     """Keep only identical original captions with complete, agreed labels."""
     groups = {}
@@ -75,7 +97,7 @@ def match(rows, models):
         if not row["caption"].strip() or model in group:
             raise ValueError(f"Missing or duplicate caption for {model} at record {i}")
         rules = row["physics_rules_unfollowed"].strip()
-        score = Score(i, int(row["sa"]), int(row["pc"]), rules != "[]")
+        score = Score(i, int(row["sa"]), int(row["pc"]), has_rule(rules))
         if not rules or not (1 <= score.sa <= 5 and 1 <= score.pc <= 5):
             raise ValueError(f"Missing rule list or invalid score at record {i}")
         if row["joint"] != str(int(score.joint)):
@@ -136,7 +158,9 @@ def main():
     if args.csv:
         try:
             with args.csv.open(encoding="utf-8-sig", newline="") as stream:
-                union, common, matched = match(csv.DictReader(stream, strict=True), models)
+                rows = list(csv.DictReader(stream, strict=True))
+                union, common, matched = match(rows, models)
+                flags = joint_flags(matched, rows) if rows and "human_violated_rules" in rows[0] else None
         except (OSError, csv.Error, KeyError, ValueError, TypeError, AttributeError) as exc:
             parser.error(f"Cannot read VideoPhy-2 CSV ({exc})")
         print(f"CSV captions: union={union} common={common} matched={len(matched)}")
@@ -145,6 +169,8 @@ def main():
         if not args.action:
             all_cases = [scores for _, _, scores in matched]
             report("Matched", all_cases, models)
+            if flags is not None:
+                print("Joint annotations:", " ".join(f"{k}={v}" for k,v in flags.items()))
             for category in (PA, OI):
                 subset = [scores for label, _, scores in matched if label == category]
                 if not subset:

@@ -19,6 +19,7 @@ def main() -> int:
         [py, "_lib/repo_hygiene.py", "--strict"],
         [py, "-m", "unittest", "discover", "-s", "_lib", "-p", "test_trend_radar.py"],
         [py, "b-vibe/story-workflow/test_story_gate.py"],
+        [py, "tools/check_staging.py"],
         [py, "b-vibe/story-workflow/idea-to-vibe/test_workflow.py"],
         [node, "b-vibe/b008-learn/verify_clock.js"],
     ]

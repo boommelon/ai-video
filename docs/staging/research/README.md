@@ -39,3 +39,14 @@ python tools/staging_tables.py --out out/study-tables
 **生成画面与人评。** [VideoPhy-2 固定版评分表](https://huggingface.co/datasets/videophysics/videophy2_test/blob/90b81ffa54f565d9e40e83b7a2c247ba1dccfa2b/videophy2_test.csv)的数据行从 1 计，帧号从 0 计。检测对照另取其中 15 段，共 972 帧。0.45 档有 633 帧至少一对同侧肩腕候选，含记录 2280 中无法分配角色的 F55。只统计已分配的 `people` 会少 1 帧。三档均由参考实现计算，仓库命令另复核了 0.45 档。详见[检测边界](../../STAGE_DETECT.md)。[模型与人评方法](../../MOTION_BENCHMARKS.md)还核对了 ANIMACT 的互动题。两个基准独立，不能相加。
 
 公开版只含整理后的分析、数值和原创示例。不含第三方片源、原始动捕、账号资料、模型权重或工作日志。没有据此推算留存率、商业出片率或真人偏好。
+
+### 从原始评分和动捕结果交叉复核
+
+默认的三份 CSV 和工作簿均来自 HTML 快照，它们相符只证明导出一致。若已有上方注明版本的本地数据，可在项目根目录执行以下命令。保留逐人结果在本地，不提交到公开仓库。
+
+```sh
+python tools/gesture_study.py /path/to/segmenta-karate-data > /tmp/gesture-results.json
+python tools/staging_tables.py --ratings /path/to/videophy2_test.csv --gesture-report /tmp/gesture-results.json --check-book
+```
+
+核对五组动捕设置、每组四条轨迹的误差和分位数，以及三组人评汇总与 15 条片段的评分。不会重跑检测器，也不会访问源视频。0.45 档至少两框共 160/972 帧，包含三框且未分配身份的帧。这些素材是击袋题，不能用来验证双人交锋的身份分配准确率。

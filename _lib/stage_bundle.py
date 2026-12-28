@@ -180,10 +180,13 @@ def compile_stage(scene, width, height, *, drawings=None, max_hold=3):
     pixels = [{k: _pixel(p, camera, width, height) for k, p in row.items()}
               for row, camera in zip(frames, cameras, strict=True)]
     exposure = _exposures(pixels, pins, drawings, max_hold)
+    if drawings is not None:
+        stage_pose.validate_misses(frames, events, actors, exposure)
     report["minimum_drawings"] = gesture_timing.minimum_drawings(len(frames),pins,max_hold)
     report.update(cost=plans[0]["cost"], alternative_cost=plans[1]["cost"] if alternative else None,
                   shot_frames=lengths, pins=sorted(pins), drawings=len(set(exposure)))
-    return dict(fps=fps, width=width, height=height, actors=actors, events=events, witness=witness,
+    return dict(fps=fps, width=width, height=height, actors=actors, actor_order=list(actors),
+                events=events, witness=witness,
                 frames=frames, before=before, shots=shots, exposure=exposure,
                 foley=_foley(events, contacts, frames, cameras, fps, width / height),
                 poses=[_openpose(pixels[i], actors) for i in exposure],

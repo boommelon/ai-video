@@ -18,6 +18,18 @@ def fixture(hips):
 
 
 class BlockingTest(unittest.TestCase):
+    def test_labels_and_masks_follow_explicit_pose_order(self):
+        from unittest.mock import patch
+        import stage_render
+        b = fixture([[0,1,0]])
+        b["actor_order"] = ["red", "blue"]
+        b = json.loads(json.dumps(b, sort_keys=True))
+        self.assertEqual(bm.layout(b,0)[1]["actors"]["red"]["label"], "A")
+        with (patch.object(stage_render,"browser"), patch.object(stage_render,"snapshot") as snap,
+              patch.object(stage_render,"_encode",side_effect=lambda b,p,draw: draw(0))):
+            stage_render.export(b,Path("unused"),["masks"],[])
+        self.assertEqual([c.args[-1] for c in snap.call_args_list], ["mask:red", "mask:blue"])
+
     def test_return_trip_and_cut(self):
         b = fixture([[x, 1, 0] for x in (0, 3, 5, 3, 0, -4, -3, 0)])
         b["shots"][0]["end"] = 7

@@ -371,13 +371,77 @@ def check_cells(path, data, exports):
         book.close()
 
 
+def verify_ratings(data, path):
+    """Recompute the dashboard columns independently of its own spreadsheet."""
+    import hashlib
+    if __package__:
+        from . import motion_evidence as ratings
+    else:
+        import motion_evidence as ratings
+
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != (
+                "85a6690b9508b7e69c592f3cbcbc4113efd3a573eb5ec69d6ae030a8ffb8a4e7"):
+            raise ValueError("expected the documented VideoPhy-2 CSV (90b81ff)")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream, strict=True))
+    _, _, matched = ratings.match(rows, ratings.MODELS)
+    for group, category in enumerate((None, ratings.PA, ratings.OI)):
+        for col, model in enumerate(ratings.MODELS):
+            scores = [r[model] for kind, _, r in matched if not category or category == kind]
+            bins = [0]*5
+            for score in scores:
+                bins[2*(score.sa < 4) + (score.pc < 4)] += 1
+                bins[4] += int(score.joint and score.flagged)
+            if data["scores"][group][col] != bins:
+                raise ValueError(f"dashboard score mismatch: {model}, {category}")
+    for num, model, _, *_, sa, pc, digest in data["takeTable"]:
+        row = rows[num-1]
+        if (model, sa, pc) != (row["model_name"],int(row["sa"]),int(row["pc"])):
+            raise ValueError(f"rating mismatch at record {num}")
+    return ratings.joint_flags(matched,rows)
+
+
+def verify_gestures(data, report):
+    """Compare all public aggregates with a fresh gesture_study.py run."""
+    from math import floor, ceil
+    runs = [report["primary"], *report["sensitivity"]]
+    for expected, run in zip(data["sets"], runs, strict=True):
+        if set(run["errors"]) != set(expected["errors"]):
+            raise ValueError("unexpected motion tracks")
+        for key, row in run["errors"].items():
+            values = sorted(row["per_person_delta_mm"])
+            if len(values) != 12:
+                raise ValueError("expected 12 participants")
+            quantiles = []
+            for q in (0, .25, .5, .75, 1):
+                t = q * (len(values)-1)
+                lo, hi = values[floor(t)], values[ceil(t)]
+                quantiles.append(round(lo + (hi-lo)*(t-floor(t)), 5))
+            published = expected["errors"][key]
+            if (row["mean_abs_mm"] != published["mean_abs_mm"]
+                    or sum(x>0 for x in values) != published["better_than_smooth_people"]
+                    or sum(x<0 for x in values) != published["worse_than_smooth_people"]
+                    or quantiles != [round(x,5) for x in published["delta_summary_mm"]]):
+                raise ValueError(f"motion summary mismatch: {key}, {run['window']}, {run['threshold']}")
+        if any(run[k] != v for k,v in expected.items() if k != "errors"):
+            raise ValueError("gesture timing or drawing budget changed")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, help="build all four tables in a new directory")
     ap.add_argument("--check-book", action="store_true", help="also compare worksheet cells (openpyxl)")
+    ap.add_argument("--ratings", type=Path, help="verify the pinned VideoPhy-2 ratings against the HTML")
+    ap.add_argument("--gesture-report", type=Path, help="verify the JSON output of gesture_study.py")
     args = ap.parse_args()
     data = read_snapshot()
     exports = tables(data)
+    if args.ratings:
+        print("Verified VideoPhy-2 ratings:", verify_ratings(data, args.ratings))
+    if args.gesture_report:
+        verify_gestures(data, json.loads(args.gesture_report.read_bytes()))
+        print("Verified gesture study across all settings")
     if args.out is not None:
         dest = args.out.resolve()
         if args.out.is_symlink() or dest.exists():

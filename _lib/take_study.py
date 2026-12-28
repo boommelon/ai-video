@@ -114,9 +114,12 @@ def _components(rows):
     for row in rows:
         key = row["id"]
         parent[key] = key
-        for field in ("creator", "scene", "source"):
-            other = first.setdefault((field, row[field]), key)
-            parent[root(other)] = root(key)
+        origins = [(field, row[field]) for field in ("creator", "scene")]
+        origins.extend(("source", row[path]["controls"]["source"]) for path in PATHS)
+        for field, value in origins:
+            if _text(value):
+                other = first.setdefault((field, value.strip()), key)
+                parent[root(other)] = root(key)
     groups = defaultdict(list)
     for row in rows:
         groups[root(row["id"])].append(row)
@@ -131,13 +134,13 @@ def _compare(row):
     return "open" if delta > 0 else "guided" if delta < 0 else "tie"
 
 
-def _note(scope, rows):
+def _note(scope, rows, components):
     groups = []
-    eligible = [row for row in rows if not row["issues"]]
-    for group in _components(rows):
+    ids = {row["id"] for row in rows}
+    for group in components:
         # Exclusions cannot vote, but removing their provenance can spuriously
         # turn repeated work by the same team into independent support.
-        group = [row for row in group if not row["issues"]]
+        group = [row for row in group if row["id"] in ids]
         if not group:
             continue
         outcomes = {row["outcome"] for row in group}
@@ -145,7 +148,6 @@ def _note(scope, rows):
         if "pending" in outcomes:
             vote = "pending"
         groups.append(dict(trials=[row["id"] for row in group], vote=vote))
-    rows = eligible
     votes = Counter(group["vote"] for group in groups)
     candidate = next((p for p in PATHS if votes[p] >= 2 and votes[p] * 2 > len(groups)), None)
     if votes["pending"]:
@@ -193,14 +195,14 @@ def summarize(study):
         if row["issues"]:
             excluded.append(key)
             row["outcome"] = "excluded"
-            if all(i.startswith("incomplete:") or "prompt" in i for i in row["issues"]):
-                row.update(row["open"]["controls"])
-                scopes[tuple(row[k] for k in fields)].append(row)
             continue
         row.update(row["open"]["controls"])
         row["outcome"] = _compare(row)
         scopes[tuple(row[k] for k in fields)].append(row)
-    notes = [_note(dict(zip(fields, scope)), group) for scope, group in scopes.items()
-             if any(not entry["issues"] for entry in group)]
+    # Link provenance before exclusions and scope splitting. No take from a
+    # different setting contributes an outcome to the current comparison.
+    components = _components(rows)
+    notes = [_note(dict(zip(fields, scope)), group, components)
+             for scope, group in scopes.items()]
     return dict(synthetic=synthetic, review_required=True, trials=rows, excluded=excluded,
                 notes=notes, next_step="Check exclusions and verify the complete take log.")

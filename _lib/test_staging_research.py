@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+from copy import deepcopy
+import os
 import json
 import math
 import subprocess
@@ -86,6 +88,27 @@ class StudyTests(unittest.TestCase):
             self.assertIn(plan["guided"].replace("\n", "\n\n"), book)
             for question in plan["review"]:
                 self.assertIn(question, book)
+
+    @unittest.skipUnless(os.getenv("VIDEOPHY2_CSV"), "Optional full VideoPhy-2 ratings")
+    def test_dashboard_vs_original_ratings(self):
+        path = Path(os.environ["VIDEOPHY2_CSV"])
+        self.assertEqual(study.verify_ratings(self.data,path)["either"],215)
+        altered = deepcopy(self.data)
+        altered["scores"][2][0][0] += 1
+        with self.assertRaisesRegex(ValueError,"dashboard"):
+            study.verify_ratings(altered,path)
+
+    def test_gesture_aggregates_reject_copied_errors(self):
+        # Synthetic arithmetic fixture. Raw subject-level records stay outside the repo.
+        row = dict(mean_abs_mm=dict(linear=1), per_person_delta_mm=list(range(-5,7)))
+        report = dict(primary=dict(errors=dict(reach=row),window=15,threshold=.1), sensitivity=[])
+        public = dict(mean_abs_mm=dict(linear=1),better_than_smooth_people=6,
+                      worse_than_smooth_people=5,delta_summary_mm=[-5,-2.25,.5,3.25,6])
+        data = dict(sets=[dict(errors=dict(reach=public),window=15,threshold=.1)])
+        study.verify_gestures(data,report)
+        public["mean_abs_mm"]["linear"] = 2
+        with self.assertRaisesRegex(ValueError,"summary mismatch"):
+            study.verify_gestures(data,report)
 
     def test_table_exports(self):
         subprocess.run([sys.executable, "-S", study.__file__], capture_output=True, check=True)
