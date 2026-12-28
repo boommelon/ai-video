@@ -179,7 +179,98 @@ class Selection(unittest.TestCase):
             failed = self.root / "stale"
             with self.assertRaisesRegex(ValueError, "changed"):
                 edit.rehearse(bound, self.root, failed)
-            self.assertFalse(list(failed.iterdir()))
+            self.assertFalse(failed.exists())
+
+    def test_bound_range_and_review_must_agree_before_encoding(self):
+        annotate(self.rows)
+        _, selected = self.choose()
+        cases = [
+            ({"src_t0": 6 / 24, "src_t1": 126 / 24}, "map to source"),
+            ({"src_t1": 126 / 24}, "native speed"),
+            ({"src_t0": 5.1 / 24}, "align"),
+            ({"src_clip": "1", "src_clip_id": self.rows[1]["sha256"]}, "digest"),
+            ({"take_review": self.rows[2]}, "belong"),
+            ({"take_review": None}, "belong"),
+            ({"action": "legacy string"}, "structured action"),
+        ]
+        for change, reason in cases:
+            with self.subTest(change=change), patch.object(edit.media, "encode_run") as encode:
+                bound = deepcopy(selected)
+                bound["shots"][1].update(change)
+                self.assertFalse(edit.validate_shotlist(bound)["ok"])
+                with self.assertRaisesRegex(ValueError, reason):
+                    edit.rehearse(bound, self.root, self.root / "fail")
+                encode.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "select a reviewed take"):
+            edit.rehearse(self.plan, self.root, self.root / "unbound")
+
+    def test_strict_gate_selected_json_round_trip(self):
+        annotate(self.rows)
+        _, bound = self.choose()
+        path = self.root / "selected.json"
+        cmd = [sys.executable, "-S", "-X", "utf8", HERE / "shotlist_gate.py", "--validate", path, "--strict"]
+        for shift in (0, 1):
+            bound["shots"][1].update(src_t0=(5 + shift) / 24, src_t1=(125 + shift) / 24)
+            path.write_text(json.dumps(bound), encoding="utf-8")
+            p = subprocess.run(cmd, check=False, capture_output=True, encoding="utf-8")
+            self.assertEqual(p.returncode, 2 if shift else 0, p.stderr or p.stdout)
+            self.assertEqual(json.loads(p.stdout)["ok"], shift == 0)
+
+    def test_reopen_checks_all_poses_and_continuity(self):
+        annotate(self.rows)
+        _, selected = self.choose()
+        for phase in edit.PHASES:
+            bound = deepcopy(selected)
+            bound["shots"][1]["take_review"]["beats"][phase] += 1
+            self.assertIn(phase, str(edit.validate_shotlist(bound)["errors"]))
+        for key, value, text in [
+            ("readability", 0, "弃用"),
+            ("reviewer", " ", "复看人"),
+            ("exit", {}, "F124"),
+        ]:
+            bound = deepcopy(selected)
+            bound["shots"][1]["take_review"][key] = value
+            self.assertIn(text, str(edit.validate_shotlist(bound)["errors"]))
+        selected["shots"][2]["take_review"]["entry"]["state"]["铃的朝向"] = "下"
+        self.assertIn("preceding exit", str(edit.validate_shotlist(selected)["errors"]))
+
+    def test_no_rounded_gap_between_shots(self):
+        a, b, _ = self.plan["shots"]
+        # The two timestamps are within 100 microseconds but straddle half a frame.
+        a["duration_s"] = 60.4998 / 24
+        b["t0"] = 60.5002 / 24
+        b["t1"] = b["t0"] + 5
+        self.assertIn("rounded output", str(edit.validate_shotlist(self.plan)["errors"]))
+
+    def test_replaced_while_inspecting_or_encoding(self):
+        annotate(self.rows)
+        self.rows[:] = [self.rows[0], self.rows[2]]
+        _, selected = self.choose()
+
+        def change_during_decode(path, fps, aspect):
+            if path.name == "2":
+                (self.root / "0").write_bytes(b"changed")
+            return 150
+
+        with (
+            patch.object(edit.media, "count_frames", side_effect=change_during_decode),
+            self.assertRaisesRegex(ValueError, "changed during selection"),
+        ):
+            self.choose()
+        (self.root / "0").write_text("0")
+
+        def change_during_encode(group, root, target, fps, aspect):
+            (root / "0").write_bytes(b"changed")
+            target.write_bytes(b"fixture")
+            return 264
+
+        out = self.root / "stale"
+        with (
+            patch.object(edit.media, "encode_run", side_effect=change_during_encode),
+            self.assertRaisesRegex(ValueError, "changed during rehearsal"),
+        ):
+            edit.rehearse(selected, self.root, out)
+        self.assertFalse(list(out.iterdir()))
 
     def test_missing_and_duplicate_sources(self):
         annotate(self.rows)

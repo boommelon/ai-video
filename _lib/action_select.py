@@ -7,7 +7,6 @@ happened on screen come from reviewers. This never approves a final render.
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import os
 import re
@@ -17,12 +16,12 @@ from tempfile import TemporaryDirectory
 
 if __package__:
     from . import action_select_media as media
-    from .action_board import PHASES, check_beat_frame
+    from .action_board import PHASES, check_beat_frame, check_review, review_edges
     from .shotlist_gate import validate_shotlist
     from .vibe_preview import digest, fingerprint, read
 else:
     import action_select_media as media
-    from action_board import PHASES, check_beat_frame
+    from action_board import PHASES, check_beat_frame, check_review, review_edges
     from shotlist_gate import validate_shotlist
     from vibe_preview import digest, fingerprint, read
 
@@ -45,12 +44,6 @@ def _board(plan):
             "still_cutaway",
         ):
             raise ValueError("action selection expects moving shots")
-        shot["boundaries"] = {}
-    for left, right in itertools.pairwise(shots):
-        if left["index"] + 1 == right["index"]:
-            action = plan["shots"][left["index"]]["action"]
-            keys = action.get("match_next", ["接续姿势"])
-            left["boundaries"]["exit"] = right["boundaries"]["entry"] = keys
     return shots
 
 
@@ -87,13 +80,7 @@ def _inspect(plan, shot, row, root, sheet):
     path = root / row["file"]
     if not path.is_file() or digest(path) != row.get("sha256"):
         raise ValueError("原片缺失或版本改变，请重新登记并复看")
-    if not all(_text(row.get(k)) for k in ("reviewer", "note")):
-        raise ValueError("请记录复看人和画面依据")
-    score = row.get("readability")
-    if type(score) is not int or not 0 <= score <= 5:
-        raise ValueError("请填写动作可读性 1–5 分，弃用填 0")
-    if score == 0:
-        raise ValueError(f"复看弃用，{row['note']}")
+    check_review(row)
     fps = float(plan["fps"])
     n = media.count_frames(path, fps, plan["aspect_ratio"])
     beats = row.get("beats")
@@ -128,20 +115,7 @@ def _inspect(plan, shot, row, root, sheet):
         except (ValueError, OSError) as exc:
             # An optional sheet failure must never silently change the chosen edit.
             raise RuntimeError(f"{sheet}: {exc}") from exc
-    match = {}
-    for key, fields in shot["boundaries"].items():
-        edge = row.get(key)
-        f = start if key == "entry" else stop - 1
-        state = edge.get("state") if isinstance(edge, dict) else None
-        if (
-            not isinstance(state, dict)
-            or state.keys() != set(fields)
-            or type(edge.get("frame")) is not int
-            or edge["frame"] != f
-            or not all(_text(v) for v in state.values())
-        ):
-            raise ValueError(f"请在 {key} 实际切点 F{f} 复核并填写 {'、'.join(fields)}")
-        match[key] = {k: v.strip() for k, v in state.items()}
+    match = review_edges(row, shot["boundaries"], start, stop)
     drift = sum(abs(beats[k] - start - targets[k]) for k in PHASES)
     return {"review": row, "start": start, "stop": stop, "frames": n, "match": match, "drift": drift}
 
@@ -232,8 +206,10 @@ def select(plan, reviews, root, sheets=None):
         for k, beat in dst["action"]["beats"].items():
             beat["frame"] = row["beats"][k] - start
     measured = _board(bound)
+    selected = _ranges(bound, measured)
+    _verify_sources(selected, root, "selection")
     result.update(
-        selected=_ranges(bound, measured),
+        selected=selected,
         review_frames=sorted({beat["output_frame"] for shot in measured for beat in shot["beats"]}),
     )
     return result, bound
@@ -245,6 +221,8 @@ def _ranges(bound, shots):
     ranges = []
     for shot in shots:
         row = bound["shots"][shot["index"]]
+        if "take_review" not in row:
+            raise ValueError(f"{shot['shot_id']}: select a reviewed take before rehearsal")
         ranges.append(
             {
                 "shot_id": shot["shot_id"],
@@ -258,6 +236,13 @@ def _ranges(bound, shots):
     return ranges
 
 
+def _verify_sources(selected, root, stage):
+    for take in selected:
+        path = root / take["file"]
+        if not path.is_file() or digest(path) != take["sha256"]:
+            raise ValueError(f"{take['file']} changed during {stage}")
+
+
 def _write(path, obj):
     with path.open("x", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
@@ -269,6 +254,7 @@ def rehearse(bound, root, out):
     shots = _board(bound)
     fps = float(bound["fps"])
     selected = _ranges(bound, shots)
+    _verify_sources(selected, root, "rehearsal")
     groups = []
     prev = -2
     for shot, take in zip(shots, selected, strict=True):
@@ -285,12 +271,12 @@ def rehearse(bound, root, out):
             frames = media.encode_run(group, root, target, fps, bound["aspect_ratio"])
             start = shots[cursor]["start_frame"]
             marks = {}
-            for take in group:
+            for _ in group:
                 shot = shots[cursor]
-                if digest(root / take["file"]) != take["sha256"]:
-                    raise ValueError(f"{take['file']} changed during rehearsal")
                 marks[shot["shot_id"]] = {b["phase"]: b["output_frame"] - start for b in shot["beats"]}
                 cursor += 1
+            if frames != shots[cursor - 1]["end_frame_exclusive"] - start:
+                raise ValueError("rehearsal and planned frame counts differ")
             runs.append(
                 {
                     "file": target.name,
@@ -300,6 +286,8 @@ def rehearse(bound, root, out):
                     "local_beats": marks,
                 }
             )
+        # A source in an earlier run can change while a later run renders.
+        _verify_sources(selected, root, "rehearsal")
         for run in runs:
             (Path(stage) / run["file"]).replace(out / run["file"])
     skipped = len(bound["shots"]) - len(shots)

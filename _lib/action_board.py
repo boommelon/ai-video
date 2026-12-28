@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import math
+import re
+from itertools import pairwise
+
 if __package__:
     from . import timeline_guard
 else:
@@ -38,8 +42,11 @@ def frame_ranges(shotlist):
     fps = float(shotlist["fps"])
     cursor = 0.0
     for i, shot in enumerate(shotlist["shots"]):
+        previous = round(cursor * fps)
         t0, cursor = timeline_guard.output_interval(shot, cursor)
         start, stop = round(t0 * fps), round(cursor * fps)
+        if i and start != previous:
+            raise ValueError(f"shots[{i}]: rounded output starts at F{start}, expected F{previous}")
         if stop <= start or shot.get("duration_frames", stop - start) != stop - start:
             raise ValueError(f"shots[{i}]: duration_frames conflicts with rounded output boundaries")
         yield start, stop
@@ -120,6 +127,73 @@ def _shot(shot, start, stop, fps, style):
     return dict(start_frame=start, end_frame_exclusive=stop, prompt=prompt, beats=targets)
 
 
+def check_review(row):
+    if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("reviewer", "note")):
+        raise ValueError("请记录复看人和画面依据")
+    score = row.get("readability")
+    if type(score) is not int or not 0 <= score <= 5:
+        raise ValueError("请填写动作可读性 1–5 分，弃用填 0")
+    if score == 0:
+        raise ValueError(f"复看弃用，{row['note']}")
+
+
+def review_edges(row, boundaries, start, stop):
+    """Use the same actual cut points when selecting and reopening a take."""
+    match = {}
+    for key, fields in boundaries.items():
+        edge = row.get(key)
+        f = start if key == "entry" else stop - 1
+        state = edge.get("state") if isinstance(edge, dict) else None
+        if (
+            not isinstance(state, dict)
+            or state.keys() != set(fields)
+            or type(edge.get("frame")) is not int
+            or edge["frame"] != f
+            or not all(isinstance(v, str) and v.strip() for v in state.values())
+        ):
+            raise ValueError(f"请在 {key} 实际切点 F{f} 复核并填写 {'、'.join(fields)}")
+        match[key] = {k: v.strip() for k, v in state.items()}
+    return match
+
+
+def _bound_edges(shot, planned, fps):
+    """Reconcile the selected source, the original review and the output frames."""
+    review = shot["take_review"]
+    if not isinstance(review, dict) or review.get("shot_id") != planned["shot_id"]:
+        raise ValueError("take_review does not belong to this shot")
+    check_review(review)
+    _text(review.get("file"), "take_review.file")
+    if (
+        review["file"] != shot.get("src_clip")
+        or not isinstance(review.get("sha256"), str)
+        or not re.fullmatch("[0-9a-f]{64}", review["sha256"])
+        or review["sha256"] != shot.get("src_clip_id")
+    ):
+        raise ValueError("take_review source file or digest changed")
+
+    def frame(key):
+        value = shot.get(key)
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"take_review missing or invalid {key}")
+        pos = value * fps
+        if abs(pos - round(pos)) > 1e-6:
+            raise ValueError(f"take_review {key} must align to a source frame")
+        return round(pos)
+
+    start, stop, n = map(frame, ("src_t0", "src_t1", "src_clip_duration_s"))
+    if not 0 <= start < stop <= n or stop - start != planned["end_frame_exclusive"] - planned["start_frame"]:
+        raise ValueError("take_review source range must cover the shot at native speed")
+    marks = review.get("beats")
+    if not isinstance(marks, dict) or marks.keys() != PHASES.keys():
+        raise ValueError("take_review needs all four source poses")
+    for beat in planned["beats"]:
+        phase = beat["phase"]
+        expected = start + beat["local_frame"]
+        if type(marks[phase]) is not int or marks[phase] != expected:
+            raise ValueError(f"take_review {phase} must map to source F{expected}")
+    return review_edges(review, planned["boundaries"], start, stop)
+
+
 def compile_board(shotlist, segments):
     """Use validated timeline segments. Plain-text legacy actions remain untouched."""
     shots = shotlist["shots"]
@@ -128,6 +202,9 @@ def compile_board(shotlist, segments):
         for i, s in enumerate(shots)
         if s.get("action") is not None and not isinstance(s["action"], str)
     }
+    for i, shot in enumerate(shots):
+        if "take_review" in shot and i not in indices:
+            raise ValueError(f"shots[{i}]: take_review requires a structured action")
     if not indices:
         return None
     anchor = shotlist.get("consistency_anchor")
@@ -141,7 +218,24 @@ def compile_board(shotlist, segments):
             row = _shot(shots[idx], start, stop, float(shotlist["fps"]), style)
         except ValueError as exc:
             raise ValueError(f"{segment['shot_id']}.action: {exc}") from exc
-        planned.append(dict(shot_id=segment["shot_id"], index=idx, **row))
+        planned.append(dict(shot_id=segment["shot_id"], index=idx, boundaries={}, **row))
+    for left, right in pairwise(planned):
+        if left["index"] + 1 == right["index"]:
+            action = shots[left["index"]]["action"]
+            keys = action.get("match_next", ["接续姿势"])
+            left["boundaries"]["exit"] = right["boundaries"]["entry"] = keys
+
+    previous = {}
+    for item in planned:
+        shot = shots[item["index"]]
+        try:
+            current = _bound_edges(shot, item, float(shotlist["fps"])) if "take_review" in shot else {}
+            if "entry" in current and "exit" in previous and current["entry"] != previous["exit"]:
+                raise ValueError("take_review entry does not match the preceding exit")
+        except ValueError as exc:
+            raise ValueError(f"{item['shot_id']}.action: {exc}") from exc
+        previous = current
+
     targets = sorted({beat["output_frame"] for row in planned for beat in row["beats"]})
     return dict(
         project_id=shotlist["project_id"],
