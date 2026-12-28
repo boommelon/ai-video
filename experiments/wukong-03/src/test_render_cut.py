@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
-import render_cut as render
-from cuts import plan
 from scipy.io import wavfile
+
+import render_cut as render
+from cuts import CONTACT, plan, variant
 
 
 def source(path, size="90x160", count=100, rate=24, flash=None):
@@ -90,6 +91,98 @@ class PictureTest(unittest.TestCase):
             self.assertEqual([image for _, image in render.decode(selected)], ["20", "33"])
         self.assertNotEqual(render.proof_dir(cut), render.proof_dir(plan()))
 
+    def test_preflight_does_not_trust_nominal_fps_or_count(self):
+        # A nominal 24 fps, 100-frame clip can still have a bad presentation clock.
+        with patch.object(render, "capture") as capture:
+            capture.return_value.__enter__.return_value.get.side_effect = {
+                cv2.CAP_PROP_FPS: 24,
+                cv2.CAP_PROP_FRAME_COUNT: 100,
+                cv2.CAP_PROP_FRAME_WIDTH: 90,
+                cv2.CAP_PROP_FRAME_HEIGHT: 160,
+            }.get
+            lines = [f"[showinfo] n: {i} pts: {round(i * 1e6 / 24)} sar:1/1 s:90x160" for i in range(100)]
+            for log, error in [
+                (lines[:96], "need 97 frames, decoded 96"),
+                ([*lines[:48], lines[48].replace("2000000", "2020000"), *lines[49:]], "F48"),
+            ]:
+                with (
+                    patch("action_select_media._decode", return_value="\n".join(log).encode()),
+                    self.assertRaisesRegex(ValueError, error),
+                ):
+                    render.preflight(plan(), {"raw_s3"})
+
+    def test_mix_must_cover_the_exact_edit(self):
+        # Both versions have a contact before five seconds. Testing that peak
+        # alone would allow a five-second WAV padded with a silent ending.
+        for short in (False, True):
+            cut = plan(short)
+            n = cut.frames * 2000
+            for rate, shape in [(48000, (240000, 2)), (48000, (n + 1, 2)), (48000, (n,)), (44100, (n, 2))]:
+                with (
+                    patch.object(wavfile, "read", return_value=(rate, np.empty(shape, dtype="int16"))),
+                    self.assertRaisesRegex(ValueError, f"expected {n} stereo samples"),
+                ):
+                    render.check_mix(cut, Path("fixture.wav"))
+
+    def test_wrong_versions_and_incomplete_proof_do_not_pass(self):
+        from dataclasses import replace
+
+        cut, _ = variant(plan(True), rescue=[("raw_s4", 4)])
+        other, _ = variant(plan(True), rescue=[("raw_s4", 6)])
+        self.assertEqual(cut.summary(), other.summary())
+        proof = render.proof_dir(cut)
+        folder = Path("out")
+        proof.mkdir()
+        folder.mkdir()
+        for i in range(1, 5):
+            Path(f"raw/raw_s{i}.mp4").write_bytes(b"source")
+        mix = Path("approved.wav")
+        mix.write_bytes(b"fixture")
+        prefix = "short_rescue_"
+        receipt = render.Receipt(cut, CONTACT, False, prefix, folder, mix)
+        rows = {}
+        for path in receipt.pair:
+            path.write_bytes(path.name.encode())
+            rows[str(path)] = {"sha256": render.digest(path), "reference_sha256": render.digest(mix)}
+        for suffix in (
+            "events.json",
+            "trace.json",
+            "timeline.json",
+            "levels.json",
+            "final.mp3",
+            "final_sheet.jpg",
+            "impact_zoom.jpg",
+        ):
+            (proof / (prefix + suffix)).write_bytes(b"fixture")
+        inputs = render.source_hashes(cut)
+        receipt.seal(inputs, render.digest(mix), rows)
+        for change in ({"cut": other}, {"contact": (0.0, 0.0)}, {"clean": True}):
+            with self.assertRaisesRegex(ValueError, "different edit"):
+                replace(receipt, **change).verify()
+        for path in [
+            Path("raw/raw_s3.mp4"),
+            mix,
+            *receipt.pair,
+            proof / (prefix + "events.json"),
+            proof / (prefix + "final_sheet.jpg"),
+        ]:
+            original = path.read_bytes()
+            path.write_bytes(b"replacement")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                receipt.verify()
+            path.write_bytes(original)
+        with (
+            patch("cut_receipt.check_mix"),
+            patch("cut_receipt.verify_pair", return_value={Path(k): v for k, v in rows.items()}) as verify,
+        ):
+            self.assertTrue(receipt.verify()["verified"])
+            verify.assert_called_once_with(*receipt.pair, 222, 24, times=[4.0], reference=mix)
+        first = receipt.path.read_bytes()
+        Path("raw/raw_s2.mp4").write_bytes(b"swapped during render")
+        with self.assertRaisesRegex(ValueError, "changed during render"):
+            receipt.seal(inputs, render.digest(mix), rows)
+        self.assertEqual(receipt.path.read_bytes(), first)
+
     def test_preflight_and_compare(self):
         target = Path("raw/raw_s3.mp4")
         for kwargs, message in [
@@ -148,6 +241,11 @@ class PictureTest(unittest.TestCase):
         doc = json.loads(subprocess.check_output(cmd + ["--plan"]))
         subprocess.run(cmd + ["--mix", "test mix.wav"], check=True)
         prefix = doc["prefix"]
+        verify = cmd + ["--verify", "--mix", "test mix.wav"]
+        self.assertTrue(json.loads(subprocess.check_output(verify))["verified"])
+        stale = subprocess.run(verify + ["--hit-source", "1"], check=False, capture_output=True)
+        self.assertEqual(stale.returncode, 2)
+        self.assertIn(b"different edit", stale.stderr)
         self.assertEqual(doc, json.loads(Path(f"proof/{prefix}events.json").read_text()))
         for name in ("master", "preview"):
             with render.capture(f"out/{prefix}{name}.mp4") as video:

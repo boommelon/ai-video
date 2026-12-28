@@ -136,6 +136,11 @@ class Cut:
             raise ValueError("expected positive integer fps and a non-empty edit")
         if len(self.cues) != len(self.spans):
             raise ValueError("duplicate cue")
+        # The decoder keeps its cursor across a freeze or a change of speed.
+        # The time guard intentionally splits those runs, so check their joins here.
+        for left, right in pairwise(self.spans):
+            if left.source == right.source and right.start < left.source_frame(left.count - 1):
+                raise ValueError(f"{right.name}: backwards source frame {right.start} in {right.source}")
         self.trace().assert_valid()
 
     @property
@@ -201,7 +206,8 @@ class Cut:
                 raise ValueError(f"{source} F{frame}: trimmed, unknown or ambiguous shot")
             by_span.setdefault(matches[0].name, set()).add(frame)
         return replace(
-            self, spans=tuple(s.preserve(by_span[s.name]) if s.name in by_span else s for s in self.spans)
+            self,
+            spans=tuple(s.preserve(by_span[s.name]) if s.name in by_span else s for s in self.spans),
         )
 
     def summary(self):

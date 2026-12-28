@@ -77,6 +77,9 @@ def main(short=False):
     task = parser.add_mutually_exclusive_group()
     task.add_argument("--plan", action="store_true", help="print the edit without reading media")
     task.add_argument("--compare", action="store_true", help="only make a before/after contact sheet")
+    task.add_argument(
+        "--verify", action="store_true", help="verify a completed export against this exact edit"
+    )
     parser.add_argument("--study", action="store_true", help="replace S4 with the long-cut hood study")
     parser.add_argument(
         "--contact",
@@ -119,9 +122,7 @@ def main(short=False):
         parser.error("contact coordinates must be in [0, 1)")
     try:
         base = plan(short, study=args.study, hit_source=args.hit_source)
-        cut, pins = variant(
-            base, readable=args.readable, rescue=[(name, int(k)) for name, k in args.rescue]
-        )
+        cut, pins = variant(base, readable=args.readable, rescue=[(name, int(k)) for name, k in args.rescue])
         poses = {f"{name} F{int(k)}": cut.locate(name, int(k)) for name, k in [*pins, *args.keep]}
     except ValueError as exc:
         parser.error(str(exc))
@@ -145,9 +146,18 @@ def main(short=False):
         import render_cut
     except ModuleNotFoundError as exc:
         parser.error(f"{exc}. Install numpy, scipy, Pillow, imageio-ffmpeg and opencv-python-headless")
-    if args.compare:
+    folder = "review" if args.study else "out"
+    if args.verify:
+        mix = args.mix or Path("rockmix.wav" if short else "premix.wav")
+        receipt = render_cut.Receipt(cut, args.contact, clean, prefix, Path(folder), mix)
+        try:
+            print(json.dumps(receipt.verify(), indent=2))
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.error(str(exc))
+    elif args.compare:
         render_cut.compare(cut, args.contact, prefix, poses, base=original, clean=clean)
     else:
+        inputs = render_cut.source_hashes(cut)
         render_cut.preflight(cut)
         if args.mix is None:
             # Legacy commands build a fresh mix. Importing an editor never does.
@@ -161,8 +171,9 @@ def main(short=False):
             args.contact,
             prefix,
             args.mix,
-            "review" if args.study else "out",
+            folder,
             poses,
             base=original,
             clean=clean,
+            inputs=inputs,
         )

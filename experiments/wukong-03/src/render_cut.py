@@ -10,12 +10,24 @@ from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
+
 from cuts import CONTACT, metadata
 
 # isort: split
 # cuts adds the shared library to sys.path before these imports.
+from action_select_media import count_frames
 from audit_v3 import FF
 from canvas_delivery import export_cut
+from vibe_preview import digest
+
+from cut_receipt import (
+    PLATES,
+    Receipt,
+    check_mix,
+    proof_dir,
+    source_hashes,
+    source_path,
+)
 
 SIZE = (1080, 1920)
 
@@ -54,7 +66,11 @@ def impact(image, offset, contact=CONTACT):
         u = np.array([math.cos(t), math.sin(t)])
         v = np.array([-u[1], u[0]])
         start, length, width = rng.uniform([26, 110, 3], [310, 1020, 19])
-        triangle = [p + u * start, p + u * (start + length * 0.18) + v * width, p + u * (start + length)]
+        triangle = [
+            p + u * start,
+            p + u * (start + length * 0.18) + v * width,
+            p + u * (start + length),
+        ]
         cv2.fillConvexPoly(ink, np.int32(triangle), (0, 191, 255) if offset else (22, 15, 2))
     if offset:
         for t in (0.17, 1.74):
@@ -103,10 +119,6 @@ def capture(path):
         video.release()
 
 
-def source_path(source):
-    return Path("raw") / f"{source}.mp4"
-
-
 def preflight(cut, sources=None, *, samples=None):
     limits = cut.summary()["minimum_frames"]
     if samples is not None:
@@ -117,8 +129,8 @@ def preflight(cut, sources=None, *, samples=None):
         if name == "black" or (sources is not None and name not in sources):
             continue
         if name == "hood_study":
-            for plate in ("art/s4_start.png", "art/s4_hood.png"):
-                if not Path(plate).is_file():
+            for plate in PLATES:
+                if not plate.is_file():
                     raise FileNotFoundError(plate)
             continue
         path = source_path(name)
@@ -132,6 +144,13 @@ def preflight(cut, sources=None, *, samples=None):
                 raise ValueError(f"{path}: crop to 9:16 before marking contact, got {w}x{h}")
             if n and n < minimum:
                 raise ValueError(f"{path}: need {minimum} frames, got {n}")
+        # Average FPS can be correct while an interior pose is a frame late.
+        try:
+            decoded = count_frames(path, cut.fps, "9:16")
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+        if decoded < minimum:
+            raise ValueError(f"{path}: need {minimum} frames, decoded {decoded}")
 
 
 def decode(samples):
@@ -182,10 +201,6 @@ def thumbnail(image, frame, size=(243, 432), *, label=None):
     return result
 
 
-def proof_dir(cut):
-    return Path("proof/study" if any(s.source == "hood_study" for s in cut.spans) else "proof")
-
-
 def grid(images, columns, name, cut):
     dest = proof_dir(cut) / (name + ".jpg")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -203,13 +218,12 @@ def compare(cut, contact, prefix, poses=None, *, base=None, clean=False):
         marks.update(i for group in poses.values() for i in group)
     marks = sorted(marks)
     samples = [s for i, s in enumerate(cut.samples()) if i in marks]
-    preflight(cut, samples=samples)
     original = []
     if base is not None:
         if cut.cues != base.cues or cut.frames != base.frames or cut.fps != base.fps:
             raise ValueError("versions must share cut points and output clock")
         original = [s for i, s in enumerate(base.samples()) if i in marks]
-        preflight(base, samples=original)
+    preflight(cut, samples=samples + original)
 
     # Decode the original samples once, even when we need both processed and
     # unprocessed rows. Keep only thumbnails between passes.
@@ -270,9 +284,14 @@ def review(master, cut, prefix):
     grid(near, 4, prefix + "impact_zoom", cut)
 
 
-def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False):
+def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False, inputs=None):
     if not Path(mix).is_file():
         raise FileNotFoundError(mix)
+    check_mix(cut, mix)
+    mix_hash = digest(mix)
+    if inputs is None:
+        inputs = source_hashes(cut)
+        preflight(cut)
     cv2.setNumThreads(3)
     proof = proof_dir(cut)
     proof.mkdir(parents=True, exist_ok=True)
@@ -314,7 +333,7 @@ def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False):
                 proc.stdin.write(result.tobytes())
         if proc.returncode:
             raise RuntimeError(f"picture encoder exited with {proc.returncode}")
-        export_cut(
+        rows = export_cut(
             picture,
             mix,
             cut.frames,
@@ -330,3 +349,4 @@ def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False):
     for name, doc in [("timeline", trace.assert_valid()), ("events", events)]:
         (proof / f"{prefix}{name}.json").write_text(json.dumps(doc, indent=2), encoding="utf-8")
     review(Path(folder) / f"{prefix}master.mp4", cut, prefix)
+    Receipt(cut, contact, clean, prefix, Path(folder), Path(mix)).seal(inputs, mix_hash, rows)

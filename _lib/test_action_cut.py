@@ -55,6 +55,17 @@ class RescueTest(unittest.TestCase):
         self.assertIn(9001, result.sampling)
         self.assertEqual(sum(k != span.source_frame(i) for i, k in enumerate(result.sampling)), 1)
 
+    def test_adjacent_spans_share_the_decoder_even_across_a_hold(self):
+        for left, right in (
+            (Span("hold", "A", 90, 3, freeze=True), Span("move", "A", 1, 66, 1.46)),
+            (Span("move", "A", 0, 12, 1.5), Span("hold", "A", 5, 3, freeze=True)),
+            (Span("move", "A", 40, 10), Span("pickup", "A", 20, 10)),
+        ):
+            with self.subTest(left=left), self.assertRaisesRegex(ValueError, "backwards source"):
+                Cut(24, (left, right))
+        cut = Cut(24, (Span("hold", "A", 1, 3, freeze=True), Span("move", "A", 1, 6)))
+        self.assertEqual(cut.locate("A", 1), [0, 1, 2, 3])
+
     def test_native_head_and_custom_samples(self):
         s = Span("swing", "A", 10, 6, 1.4)
         self.assertEqual(s.native_head(3).sampling[:3], (10, 11, 12))
