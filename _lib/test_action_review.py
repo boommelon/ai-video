@@ -58,3 +58,28 @@ class ActionReviewTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, reason):
                 visual_review.run_action_review(self.movie, self.root, self.plan)
             self.assertFalse((self.root / "action_review.json").exists())
+
+    def test_context_and_small_missing_prop(self):
+        preview = self.root / "compressed.mp4"
+        for path, show in [(self.movie, 108), (preview, -1)]:
+            subprocess.run([
+                visual_review._ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i",
+                f"color=black:s=180x320:r=24,drawbox=72:136:8:8:white:fill:enable='eq(n,{show})'",
+                "-frames:v", "324", "-threads", "1", path,
+            ], check=True)
+        report = visual_review.run_action_review(self.movie, self.root, self.plan, context=3, preview=preview)
+        self.assertEqual([w["center"] for w in report["windows"]], [108, 180, 211])
+        cut = report["windows"][1]["samples"]
+        self.assertEqual([r["frame"] for r in cut], list(range(177, 183)))
+        self.assertEqual([r["shot_id"] for r in cut], ["S02"]*3 + ["S03"]*3)
+        peak = report["comparison"]["differences"][0]
+        self.assertEqual(peak["frame"], 108)
+        self.assertLess(peak["global_rmse"], 10)
+        self.assertGreater(peak["patch_rmse"], 150)
+        self.assertEqual(peak["size"], [360, 640])
+        self.assertTrue((self.root / "details.png").is_file())
+        before = (self.root / "action_review.json").read_bytes()
+        self.make_video(30, 324)
+        with self.assertRaisesRegex(ValueError, "presentation time"):
+            visual_review.run_action_review(preview, self.root, self.plan, context=3, preview=self.movie)
+        self.assertEqual(before, (self.root / "action_review.json").read_bytes())

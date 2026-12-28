@@ -16,12 +16,12 @@ from tempfile import TemporaryDirectory
 
 if __package__:
     from . import action_select_media as media
-    from .action_board import PHASES, check_beat_frame, check_review, review_edges
+    from .action_board import PHASES, check_beat_frame, check_review, review_edges, selection_id
     from .shotlist_gate import validate_shotlist
     from .vibe_preview import digest, fingerprint, read
 else:
     import action_select_media as media
-    from action_board import PHASES, check_beat_frame, check_review, review_edges
+    from action_board import PHASES, check_beat_frame, check_review, review_edges, selection_id
     from shotlist_gate import validate_shotlist
     from vibe_preview import digest, fingerprint, read
 
@@ -205,6 +205,7 @@ def select(plan, reviews, root, sheets=None):
         )
         for k, beat in dst["action"]["beats"].items():
             beat["frame"] = row["beats"][k] - start
+    bound["action_selection_sha256"] = selection_id(bound)
     measured = _board(bound)
     selected = _ranges(bound, measured)
     _verify_sources(selected, root, "selection")

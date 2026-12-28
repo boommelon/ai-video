@@ -8,8 +8,10 @@ from itertools import pairwise
 
 if __package__:
     from . import timeline_guard
+    from .vibe_preview import fingerprint
 else:
     import timeline_guard
+    from vibe_preview import fingerprint
 
 
 PHASES = {
@@ -194,6 +196,11 @@ def _bound_edges(shot, planned, fps):
     return review_edges(review, planned["boundaries"], start, stop)
 
 
+def selection_id(shotlist):
+    """Bind the edit, timing, roles and reviews. Exclude the receipt itself."""
+    return fingerprint({k: v for k, v in shotlist.items() if k != "action_selection_sha256"})
+
+
 def compile_board(shotlist, segments):
     """Use validated timeline segments. Plain-text legacy actions remain untouched."""
     shots = shotlist["shots"]
@@ -206,6 +213,8 @@ def compile_board(shotlist, segments):
         if "take_review" in shot and i not in indices:
             raise ValueError(f"shots[{i}]: take_review requires a structured action")
     if not indices:
+        if "action_selection_sha256" in shotlist:
+            raise ValueError("选片记录缺少动作镜，请重新选片")
         return None
     anchor = shotlist.get("consistency_anchor")
     style = anchor.get("style_bible") if isinstance(anchor, dict) else None
@@ -236,6 +245,11 @@ def compile_board(shotlist, segments):
             raise ValueError(f"{item['shot_id']}.action: {exc}") from exc
         previous = current
 
+    if "action_selection_sha256" in shotlist:
+        if shotlist["action_selection_sha256"] != selection_id(shotlist):
+            raise ValueError("选片后分镜或审片记录已变化，请按新计划核对动作和切点后重新选片")
+    elif any("take_review" in shot for shot in shots):
+        raise ValueError("旧选片记录未绑定全片时钟，请用原分镜和已复核的候选表重新选片")
     targets = sorted({beat["output_frame"] for row in planned for beat in row["beats"]})
     return dict(
         project_id=shotlist["project_id"],

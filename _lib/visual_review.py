@@ -137,55 +137,160 @@ def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathl
     canvas.save(out_jpg, quality=88)
 
 
-def run_action_review(mp4: pathlib.Path, out_dir: pathlib.Path, shotlist: pathlib.Path) -> dict:
-    """One four-pose strip per shot. The viewer still decides whether contact happened."""
+def _extract_action(mp4, folder, targets, fps):
+    # Check original presentation times after ordinal selection, never resample.
+    folder.mkdir()
+    expr = "+".join(f"eq(n,{frame})" for frame in targets)
+    graph = f"select='{expr}',settb=AVTB,showinfo,scale=640:640:force_original_aspect_ratio=decrease:flags=area"
+    result = subprocess.run([
+        _ffmpeg_bin(), "-nostdin", "-hide_banner", "-nostats", "-xerror", "-copyts",
+        "-threads", "1", "-i", str(mp4), "-map", "0:v:0", "-vf", graph, "-fps_mode", "passthrough",
+        "-threads", "1", "-frames:v", str(len(targets)), str(folder/"%06d.png"),
+    ], capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr[-1200:].decode(errors="replace"))
+    stamps = re.findall(rb"showinfo[^\n]+?\bn:\s*\d+\s+pts:\s*(-?\d+)", result.stderr)
+    paths = sorted(folder.glob("*.png"))
+    if len(paths) != len(targets) or len(stamps) != len(targets):
+        raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
+    for frame, stamp in zip(targets, stamps, strict=True):
+        if abs(int(stamp) / 1e6 - frame / fps) > 0.0001:
+            raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
+    return dict(zip(targets, paths, strict=True))
+
+
+def _windows(board, context):
+    if type(context) is not int or not 0 <= context <= 12:
+        raise ValueError("context must be an integer in [0,12]")
+    if not context:
+        return
+    previous = None
+    for shot in board["shots"]:
+        start, stop = shot["start_frame"], shot["end_frame_exclusive"]
+        if previous and previous["end_frame_exclusive"] == start:
+            yield "cut", start, list(range(max(previous["start_frame"], start-context), min(stop, start+context)))
+        hit = next(b["output_frame"] for b in shot["beats"] if b["phase"] == "contact")
+        yield "contact", hit, list(range(max(start, hit-context), min(stop, hit+context+1)))
+        previous = shot
+
+
+def _tile(path):
+    with Image.open(path) as image:
+        return image.convert("RGB")
+
+
+def _detail(frame, master, preview):
+    """Locate the worst 1/20-short-side patch. The number ranks crops, never approves them."""
+    a, b = _tile(master), _tile(preview)
+    if a.size != b.size:
+        raise ValueError(f"F{frame}: master and preview aspect ratios differ")
+    side = max(1, min(a.size) // 20)
+    diff = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    square = np.mean(diff * diff, axis=2)
+    # Integral image gives all overlapping square errors, including border pixels.
+    sums = np.pad(square, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    boxes = sums[side:, side:] - sums[:-side, side:] - sums[side:, :-side] + sums[:-side, :-side]
+    y, x = map(int, np.unravel_index(boxes.argmax(), boxes.shape))
+    return dict(frame=frame, size=list(a.size), box=[x, y, x+side, y+side],
+                patch_rmse=round(math.sqrt(boxes[y, x])/side, 3),
+                global_rmse=round(math.sqrt(square.mean()), 3))
+
+
+def _detail_sheet(rows, master, preview, path):
+    canvas = Image.new("RGB", (3*248, len(rows)*242), (16, 18, 25))
+    draw = ImageDraw.Draw(canvas)
+    for index, row in enumerate(rows):
+        f = row["frame"]
+        a, b = _tile(master[f]), _tile(preview[f])
+        x, y, x1, y1 = row["box"]
+        side = (x1-x)*6
+        x = max(0, min(a.width-side, (x+x1-side)//2))
+        y = max(0, min(a.height-side, (y+y1-side)//2))
+        rect = (x, y, x+side, y+side)
+        thumb = a.copy()
+        ImageDraw.Draw(thumb).rectangle(rect, outline="#ff9432", width=4)
+        for col, (image, label) in enumerate(((thumb, f"F{f}"), (a.crop(rect), "Master"),
+                                               (b.crop(rect), f"Preview  RMSE {row['patch_rmse']:.2f}"))):
+            tile = ImageOps.contain(image, (236, 208), Image.Resampling.LANCZOS)
+            left, top = col*248, index*242
+            canvas.paste(tile, (left+(248-tile.width)//2, top+4))
+            draw.text((left+18, top+218), label, fill="#eeeef9")
+    canvas.save(path)
+
+
+def run_action_review(mp4: pathlib.Path, out_dir: pathlib.Path, shotlist: pathlib.Path,
+                      *, context=0, preview=None) -> dict:
+    """Compare the planned poses and optionally the motion across cuts and contact."""
     if __package__:
         from .shotlist_gate import validate_shotlist
+        from .vibe_preview import digest
+        from .media_tools import publish_files
     else:
         from shotlist_gate import validate_shotlist
+        from vibe_preview import digest
+        from media_tools import publish_files
 
-    plan = validate_shotlist(json.loads(shotlist.read_text(encoding="utf-8-sig")))
+    files = [mp4, shotlist] + ([preview] if preview else [])
+    identities = [digest(path) for path in files]
+    data = json.loads(shotlist.read_text(encoding="utf-8-sig"))
+    plan = validate_shotlist(data)
     if not plan["ok"]:
         raise ValueError("\n".join(plan["errors"]))
     board = plan.get("action_board")
     if not board:
         raise ValueError("no structured action shots in this plan")
-    targets, fps = board["review_frames"], board["fps"]
+    windows = list(_windows(board, context))
+    targets = sorted(set(board["review_frames"]).union(*(frames for _, _, frames in windows)))
+    fps = board["fps"]
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as folder:
-        # Select by decoded ordinal, then verify the original clock at every
-        # selected frame. Never resample input to make it fit the board.
-        expr = "+".join(f"eq(n,{frame})" for frame in targets)
-        graph = f"select='{expr}',settb=AVTB,showinfo,scale='min(iw,640)':'min(ih,640)':force_original_aspect_ratio=decrease"
-        result = subprocess.run([
-            _ffmpeg_bin(), "-nostdin", "-hide_banner", "-nostats", "-xerror", "-copyts",
-            "-i", str(mp4), "-map", "0:v:0", "-vf", graph, "-fps_mode", "passthrough",
-            "-threads", "1", "-frames:v", str(len(targets)), str(pathlib.Path(folder)/"%06d.png"),
-        ], capture_output=True)
-        if result.returncode:
-            raise RuntimeError(result.stderr[-1200:].decode(errors="replace"))
-        stamps = re.findall(rb"showinfo[^\n]+?\bn:\s*\d+\s+pts:\s*(-?\d+)", result.stderr)
-        paths = sorted(pathlib.Path(folder).glob("*.png"))
-        if len(paths) != len(targets) or len(stamps) != len(targets):
-            raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
-        by_frame = {}
-        for frame, stamp, path in zip(targets, stamps, paths, strict=True):
-            if abs(int(stamp) / 1e6 - frame / fps) > 0.0001:
-                raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
-            by_frame[frame] = path
-        rows = []
+    with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
+        folder = pathlib.Path(tmp)
+        master = _extract_action(mp4, folder/"master", targets, fps)
+        rows, seams = [], []
+        report = dict(video=str(mp4), fps=fps, sampled_frames=targets, shots=rows, windows=seams,
+                      video_sha256=identities[0], shotlist_sha256=identities[1], needs_visual_review=True)
+        if preview:
+            other = _extract_action(preview, folder/"preview", targets, fps)
+            differences = [_detail(f, master[f], other[f]) for f in targets]
+            differences.sort(key=lambda row: -row["patch_rmse"])
+            _detail_sheet(differences[:4], master, other, folder/"details.png")
+            report["comparison"] = dict(preview=str(preview), sha256=identities[2],
+                                        sheet="details.png", differences=differences)
+
         for index, shot in enumerate(board["shots"], 1):
             images, labels = [], []
             for beat in shot["beats"]:
                 frame = beat["output_frame"]
-                with Image.open(by_frame[frame]) as im:
-                    images.append((frame/fps, im.convert("RGB")))
+                images.append((frame/fps, _tile(master[frame])))
                 labels.append(f"F{frame}   {beat['phase']}   {frame/fps:.3f}s")
             name = f"action_{index:03d}.jpg"
-            _build_contact_sheet(images, out_dir/name, labels=labels)
+            _build_contact_sheet(images, folder/name, labels=labels)
             rows.append(dict(sheet=name, shot_id=shot["shot_id"], planned_beats=shot["beats"]))
-    report = dict(video=str(mp4), fps=fps, sampled_frames=targets, shots=rows, needs_visual_review=True)
-    (out_dir/"action_review.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        for kind, center, frames in windows:
+            marks, labels = [], []
+            for f in frames:
+                shot = next(s for s in board["shots"] if s["start_frame"] <= f < s["end_frame_exclusive"])
+                source = data["shots"][shot["index"]]
+                mark = dict(frame=f, shot_id=shot["shot_id"])
+                label = f"F{f}   {kind if f == center else ''}"
+                if "take_review" in source:
+                    mark["source_frame"] = round(source["src_t0"]*fps) + f - shot["start_frame"]
+                    label += f"   src F{mark['source_frame']}"
+                marks.append(mark)
+                labels.append(label)
+            name = f"{kind}_{center:05d}.jpg"
+            _build_contact_sheet([(f/fps, _tile(master[f])) for f in frames], folder/name,
+                                 cols=min(7, len(frames)), labels=labels)
+            seams.append(dict(kind=kind, center=center, samples=marks, sheet=name))
+        if identities != [digest(path) for path in files]:
+            raise ValueError("review inputs changed while extracting frames")
+        staged = {out_dir / sheet.name: sheet for sheet in folder.iterdir() if sheet.is_file()}
+        receipt = folder/"action_review.json"
+        receipt.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        staged[out_dir/receipt.name] = receipt
+        if {path.resolve() for path in files}.intersection(path.resolve() for path in staged):
+            raise ValueError("review outputs overlap inputs")
+        publish_files(staged, replace=True)
     return report
 
 
@@ -262,10 +367,14 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--frames", type=int, default=16)
     mode.add_argument("--shotlist", type=pathlib.Path, help="按动作分镜抽取四姿势对照，替代等距轮播检查")
+    ap.add_argument("--context", type=int, default=0, help="动作镜接触和切点两侧各看几帧，0–12")
+    ap.add_argument("--preview", type=pathlib.Path, help="同步比较压缩预览局部差异")
     args = ap.parse_args()
+    if (args.context or args.preview) and not args.shotlist:
+        ap.error("--context and --preview require --shotlist")
     if args.shotlist:
         try:
-            report = run_action_review(args.mp4, args.out_dir, args.shotlist)
+            report = run_action_review(args.mp4, args.out_dir, args.shotlist, context=args.context, preview=args.preview)
         except (ValueError, OSError, RuntimeError) as exc:
             ap.error(str(exc))
         print(f"{len(report['shots'])} action sheets extracted. Visual review required.")

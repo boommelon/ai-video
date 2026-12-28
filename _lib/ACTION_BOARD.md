@@ -85,3 +85,13 @@ python _lib/shotlist_gate.py --validate selected.json --strict
 **怎样核对连排**　`--rehearsal` 只剪选中的动作，按非动作镜头拆段，长边至多 640 像素，无声。每段编码后重验帧数和时钟。`rehearsal.json` 的 `output_start` 加上 `local_beats` 中的帧号即全片位置。`complete` 只表示每个动作镜都有可衔接的候选，不涉及其他镜头、听感、正式审核或发布许可。审片人的身份、观察是否准确都需制作方核实。
 
 运行 `python _lib/test_action_select.py` 可在临时目录复测。媒体测试用每帧灰阶不同的校准片，逐帧比较入片的 264 帧。两次白帧在连排 F48、F151，对应全片 F108、F211。没有 FFmpeg 时跳过媒体测试。
+
+## 切点与接触连续帧
+
+```sh
+python _lib/visual_review.py master.mp4 --out-dir proof/context --shotlist selected.json --context 3 --preview preview.mp4
+```
+
+- `--context 3` 在计划接触点前后各取 3 帧。相邻动作镜切点各取 3 帧，限制在对应镜头内。以示例分镜为例，检查 F105–111 的架棍、F177–182 的转腕、F208–214 的点铃。可设 0–12，默认 0 只抽四姿。窗口长度用于诊断，正常速度的连看仍必需。
+- 新的 `selected.json` 用 `action_selection_sha256` 绑定全片计划和审片记录。已选素材的窗口会附上原片帧号。改动开场长度、角色、切点或标注后重新选片。缺摘要的旧选片结果请用原始分镜、原片和已复核的候选表重新执行选片命令，输出到新文件。普通未选片分镜沿用原格式。
+- `--preview` 可省略。传入时，在同一批目标帧上检查两版时间戳，统一缩放到长边 640，通过滑动方窗定位 RGB 均方根误差最大的区域，方窗边长为短边的 1/20。`details.png` 每行显示母版定位框、母版局部与预览局部。优先看最差的四帧，例如铃没了还是仅衣纹模糊。所有采样结果与输入摘要在 `action_review.json`。只读取该报告列出的图。未采样的时刻仍须使用全片交付检查。

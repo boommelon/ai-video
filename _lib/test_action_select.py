@@ -234,6 +234,26 @@ class Selection(unittest.TestCase):
         selected["shots"][2]["take_review"]["entry"]["state"]["铃的朝向"] = "下"
         self.assertIn("preceding exit", str(edit.validate_shotlist(selected)["errors"]))
 
+    def test_approved_source_windows_do_not_authorize_a_different_story_or_clock(self):
+        annotate(self.rows)
+        _, selected = self.choose()
+        for case in ("shift", "roles", "review", "legacy"):
+            with self.subTest(case=case):
+                bound = deepcopy(selected)
+                opener, parry, _ = bound["shots"]
+                if case == "shift":
+                    opener["duration_s"] += 1 / 24
+                elif case == "roles":
+                    action = parry["action"]
+                    action["attacker"], action["defender"] = action["defender"], action["attacker"]
+                elif case == "review":
+                    parry["take_review"]["readability"] = 1
+                else:
+                    del bound["action_selection_sha256"]
+                with self.assertRaisesRegex(ValueError, "重新选片"):
+                    edit.rehearse(bound, self.root, self.root / "fail")
+                self.assertFalse((self.root / "fail").exists())
+
     def test_no_rounded_gap_between_shots(self):
         a, b, _ = self.plan["shots"]
         # The two timestamps are within 100 microseconds but straddle half a frame.
