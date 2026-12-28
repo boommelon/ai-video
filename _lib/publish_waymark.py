@@ -197,30 +197,66 @@ def record_review(proj, platform, expected, maker, reviewer, note):
 
 
 def preflight_check(proj: pathlib.Path, platform: str) -> dict[str, Any]:
+    import studio
+
     ep = read_json(proj / "episode.json")
     st = read_json(proj / "state.json") if (proj / "state.json").is_file() else {}
     pub = derive_platform_copy(ep, platform)
+    stages = st.get("stages", {})
+    audit = stages.get("audit")
+    cover = stages.get("cover") or {}
+    managed = "production" in ep
+    warnings: list[str] = []
+    errors: list[str] = []
+    if managed:
+        try:
+            issue = studio.production_issue(proj, ep)
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+            issue = str(exc) or "invalid production inputs"
+        if issue:
+            errors.append(f"Production needs rebuilding. {issue}")
 
     mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     if not mp4.is_file():
         raise FileNotFoundError(f"Missing video file: {mp4}")
 
-    # Resolve cover file from state.json or conventional out/ naming (16:9 bilibili cover is reused for zhihu/kuaishou/youtube)
-    cov_files = st.get("stages", {}).get("cover", {}).get("files", {})
-    cov_key = platform if platform in cov_files else ("bilibili" if "bilibili" in cov_files else None)
-    cov_path = pathlib.Path(cov_files[cov_key]) if cov_key else None
-    if not cov_path or not cov_path.is_file():
-        candidates = sorted((proj / "out").glob(f"cover*{platform[:4]}*.jpg")) or sorted((proj / "out").glob("cover*bili*.jpg")) or sorted((proj / "out").glob("cover*.jpg"))
-        cov_path = candidates[0] if candidates else None
-    if not cov_path or not cov_path.is_file():
-        raise FileNotFoundError(f"Missing {platform} cover image. Run `studio.py {proj} cover` first.")
+    # Resolve generated covers from the current local plan, never a stale host path
+    # or an arbitrary JPEG left over from another platform.
+    tracked_cover = managed or "hashes" in cover
+    target = None
+    if tracked_cover:
+        cov_key = "bilibili" if platform in ("zhihu", "kuaishou", "youtube") else platform
+        try:
+            key, targets, _, _ = studio._cover_plan(proj, ep)
+            target = targets.get(cov_key)
+            if studio._skip_cover(ep) or not studio._cover_current(cover, key, targets):
+                errors.append("Missing or stale cover receipt. Run studio.py cover again.")
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            errors.append(f"Invalid cover inputs. {exc}")
+        cov_path = target[2] if target and target[2].is_file() else None
+        if not cov_path:
+            errors.append(f"Missing planned {cov_key} cover for {platform}.")
+    else:
+        cov_files = cover.get("files", {})
+        named_cover = cov_files.get(platform) or cov_files.get("bilibili")
+        cov_path = pathlib.Path(named_cover) if named_cover else None
+        if not cov_path or not cov_path.is_file():
+            candidates = sorted((proj / "out").glob(f"cover*{platform[:4]}*.jpg")) or sorted((proj / "out").glob("cover*bili*.jpg")) or sorted((proj / "out").glob("cover*.jpg"))
+            cov_path = candidates[0] if candidates else None
+        if not cov_path or not cov_path.is_file():
+            raise FileNotFoundError(f"Missing {platform} cover image. Run `studio.py {proj} cover` first.")
 
     # Verify cover aspect vs video aspect
     vw, vh = int(ep.get("width", 1920)), int(ep.get("height", 1080))
-    with Image.open(cov_path) as im:
-        cw, ch = im.size
-    warnings: list[str] = []
-    errors: list[str] = []
+    cw = ch = 0
+    if cov_path:
+        try:
+            with Image.open(cov_path) as im:
+                cw, ch = im.size
+                if target and im.size != target[:2]:
+                    errors.append(f"Cover size {cw}x{ch} differs from the {platform} cover plan.")
+        except OSError as exc:
+            errors.append(f"Unreadable cover. {exc}")
     if platform == "xhs" and vw > vh and ch > cw:
         errors.append(
             f"Cover aspect mismatch: video is horizontal ({vw}x{vh}) but XHS cover is vertical ({cw}x{ch}), "
@@ -239,8 +275,9 @@ def preflight_check(proj: pathlib.Path, platform: str) -> dict[str, Any]:
     warnings.extend(c_warns)
 
     # Bind the exact platform copy, cover and audited files; no dependence on mtimes.
-    audit = st.get("stages", {}).get("audit")
-    assets = dict(video=sha256_file(mp4), cover=sha256_file(cov_path))
+    assets = dict(video=sha256_file(mp4), cover=sha256_file(cov_path) if cov_path else None)
+    if tracked_cover and not errors and assets["cover"] != cover["hashes"][cov_key]:
+        errors.append("Cover changed during preflight.")
     sibling = mp4.with_name(mp4.stem + "_preview.mp4")
     named = ep.get("preview_mp4") or (audit or {}).get("preview_mp4")
     preview = proj / named if named else sibling
@@ -248,10 +285,15 @@ def preflight_check(proj: pathlib.Path, platform: str) -> dict[str, Any]:
         assets["preview"] = sha256_file(preview)
     elif named:
         errors.append("Missing declared preview")
-    if audit is not None:
-        if (audit.get("status") != "pass" or audit.get("mp4_sha") != assets["video"]
-                or audit.get("preview_sha") != assets.get("preview")):
-            errors.append("Audit failed or stale. Recheck the current video and preview.")
+    if managed or audit is not None:
+        record = audit or {}
+        tracked = managed or "sources" in record or "report_sha" in record
+        if (record.get("status") != "pass" or record.get("mp4_sha") != assets["video"]
+                or record.get("preview_sha") != assets.get("preview")
+                or tracked and not studio._audit_current(proj, ep, record)):
+            errors.append("Audit missing, failed or stale. Recheck the report, video and preview.")
+        elif managed and (record.get("scope") != "delivery" or not assets.get("preview")):
+            errors.append("Production requires a current master and preview audit.")
     else:
         warnings.append("No studio audit on record")
     snapshot = sha256_json(dict(platform=platform, episode=ep["id"], assets=assets, copy=pub))
@@ -281,7 +323,7 @@ def preflight_check(proj: pathlib.Path, platform: str) -> dict[str, Any]:
         "blocking_checks": blocking,
         "video": str(mp4),
         "video_size_mb": round(mp4.stat().st_size / (1024 * 1024), 2),
-        "cover": str(cov_path),
+        "cover": str(cov_path) if cov_path else None,
         "cover_size": f"{cw}x{ch}",
         "title": title,
         "body_chars": len(body),

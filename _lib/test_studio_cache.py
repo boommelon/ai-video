@@ -215,6 +215,11 @@ class StudioCacheTest(unittest.TestCase):
             self.assertEqual(self.status()["next"]["stage"], "render")
             path.write_bytes(data)
 
+    def test_missing_check_frame_invalidates_cache(self):
+        self.render_fixture()
+        self.still.write_bytes(b"unrelated draft")
+        self.assertEqual(self.status()["next"]["stage"], "render")
+
     def test_stills_cannot_approve_a_stale_movie(self):
         self.seed()
         (self.proj / "src/index.ts").write_text("changed")

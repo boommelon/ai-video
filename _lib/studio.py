@@ -9,6 +9,10 @@ Subcommands:
   init      Create a standard episode skeleton with episode.json
   promote   Promote a passed B-line idea-to-vibe run into a full production project
   status    Show current pipeline state, cache validity, and next recommended action
+  production  Plan, reserve, repair and assemble local shot jobs
+  edit-map    Compare cuts, visible cues, state changes and audience buckets
+  frame-plan  Solve a protected-region camera path
+  captions    Write switchable timed captions including authored sound cues
   tts       Incremental per-chunk CosyVoice3 synthesis on render-host RTX 3060
   audio     Align Chinese characters, synthesize/mix -14 LUFS master, lock timeline.json
   render    Render Remotion master MP4 (or stills) + generate 8-frame QA contact sheet
@@ -416,16 +420,20 @@ def cmd_promote(proj: pathlib.Path, run_dir: pathlib.Path, design: str = "blank"
 # ---------------------------------------------------------------------------
 
 def _chunk_sig(tts_cfg: dict[str, Any], chunk: dict[str, Any]) -> str:
-    instruct, speed, _ = NT.resolve_chunk_prosody(tts_cfg, chunk)
-    return sha256_json(
-        {
-            "id": chunk["id"],
-            "text": chunk["text"],
-            "prompt_wav": tts_cfg.get("prompt_wav", "ref_yunxi.wav"),
-            "instruct": instruct,
-            "speed": speed,
-        }
-    )
+    import speech_batch as speech
+
+    # Identity follows the sound. An edit may move a line or change its gap.
+    return sha256_json({
+        **speech.utterance(tts_cfg, chunk),
+        "model": speech.MODEL,
+        "runner": sha256_bytes(speech.RUNNER.encode()),
+        "host": tts_cfg.get("remote_host", "render-host"),
+        "root": tts_cfg.get("remote_cosy_dir", speech.COSY),
+        "python": tts_cfg.get("remote_python", speech.PYTHON),
+        "prompt": tts_cfg.get("prompt_wav", "ref_yunxi.wav"),
+        "revision": tts_cfg.get("voice_revision"),
+        "take": chunk.get("take"),
+    })
 
 
 def _sftp_batch(host: str, operation: str, files: list[tuple[str, str]]) -> None:
@@ -440,101 +448,92 @@ def _sftp_batch(host: str, operation: str, files: list[tuple[str, str]]) -> None
 
 
 def cmd_tts(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
-    ep = load_episode(proj)
-    tts_cfg = ep.get("tts") or {}
-    chunks = tts_cfg.get("chunks") or []
-    if not tts_cfg.get("enabled", True) or not chunks:
-        save_stage(proj, "tts", {"status": "skipped", "reason": "tts disabled or empty chunks"})
-        return {"stage": "tts", "status": "skipped"}
+    import speech_batch as speech
 
-    chunks_dir = proj / "audio" / "chunks"
-    chunks_dir.mkdir(parents=True, exist_ok=True)
-    st = load_state(proj)
-    cached_chunks = st.get("stages", {}).get("tts", {}).get("chunks", {})
+    folder = proj / "audio/chunks"
+    if folder.is_symlink() or folder.parent.is_symlink():
+        raise ValueError("Expected a project-local speech directory")
+    with speech.project_lock(folder):
+        ep = load_episode(proj)
+        cfg = ep.get("tts") or {}
+        chunks = cfg.get("chunks") or []
+        if not cfg.get("enabled", True) or not chunks:
+            # A temporary disable must not erase provenance on re-enable.
+            return {"stage": "tts", "status": "skipped"}
+        speech.validate_chunks(chunks)
+        state = load_state(proj)
+        old = state["stages"].get("tts", {})
+        cache = old.get("chunks", {}) if old.get("status") == "done" and not force else {}
+        if not isinstance(cache, dict):
+            cache = {}
+        signatures = {ch["id"]: _chunk_sig(cfg, ch) for ch in chunks}
 
-    to_synth: list[dict[str, Any]] = []
-    kept: list[str] = []
-    sigs: dict[str, str] = {}
-    for ch in chunks:
-        cid = ch["id"]
-        sig = _chunk_sig(tts_cfg, ch)
-        sigs[cid] = sig
-        wav_path = chunks_dir / f"{cid}.wav"
-        prev = cached_chunks.get(cid, {})
-        if not force and wav_path.is_file() and prev.get("sig") == sig and prev.get("wav_sha") == sha256_file(wav_path):
-            kept.append(cid)
-        else:
-            to_synth.append(ch)
+        def path(cid):
+            return folder / f"{cid}.wav"
 
-    if to_synth:
-        host = tts_cfg.get("remote_host", "render-host")
-        cosy_dir = tts_cfg.get("remote_cosy_dir", r"E:\tools\tts\CosyVoice")
-        rem_py = tts_cfg.get("remote_python", r"E:\tools\tts\CosyVoice\.venv\Scripts\python.exe")
-        out_sub = f"out_studio_{ep['id']}"
-        job_spec = {
-            "out_dir": out_sub,
-            "prompt_wav": tts_cfg.get("prompt_wav", "ref_yunxi.wav"),
-            "instruct": tts_cfg.get("instruct", ""),
-            "speed": float(tts_cfg.get("speed", 1.05)),
-            "chunks": [
-                {
-                    "id": c["id"],
-                    "text": c["text"],
-                    "instruct": NT.resolve_chunk_prosody(tts_cfg, c)[0],
-                    "speed": NT.resolve_chunk_prosody(tts_cfg, c)[1],
-                }
-                for c in to_synth
-            ],
-        }
-        remote_script = (
-            "import json, os, sys, time\n"
-            "sys.path.append('third_party/Matcha-TTS')\n"
-            "import torch, torchaudio\n"
-            "from cosyvoice.cli.cosyvoice import AutoModel\n"
-            "spec = json.load(open(sys.argv[1], encoding='utf-8'))\n"
-            "os.makedirs(spec['out_dir'], exist_ok=True)\n"
-            "model = AutoModel(model_dir='pretrained_models/Fun-CosyVoice3-0.5B', fp16=True)\n"
-            "meta = []\n"
-            "for ch in spec['chunks']:\n"
-            "    torch.cuda.empty_cache()\n"
-            "    t0 = time.time()\n"
-            "    parts = [o['tts_speech'] for o in model.inference_instruct2(ch['text'], ch['instruct'], spec['prompt_wav'], stream=False, speed=ch['speed'], text_frontend=False)]\n"
-            "    wav = torch.cat(parts, dim=1)\n"
-            "    outp = os.path.join(spec['out_dir'], ch['id'] + '.wav')\n"
-            "    torchaudio.save(outp, wav, model.sample_rate)\n"
-            "    meta.append({'id': ch['id'], 'audio_s': round(wav.shape[1]/model.sample_rate, 3), 'synth_s': round(time.time()-t0, 2)})\n"
-            "    print(json.dumps(meta[-1], ensure_ascii=False), flush=True)\n"
-            "json.dump(meta, open(os.path.join(spec['out_dir'], 'chunks_meta.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)\n"
-        )
-        with tempfile.TemporaryDirectory() as td:
-            tdp = pathlib.Path(td)
-            spec_p = tdp / "tts_job.json"
-            py_p = tdp / "run_cosy_job.py"
-            write_json(spec_p, job_spec)
-            py_p.write_text(remote_script, encoding="utf-8")
-            rem_base = "/" + cosy_dir.replace("\\", "/").strip("/")
-            _sftp_batch(host, "put", [
-                (spec_p.as_posix(), f"{rem_base}/_studio_tts_job.json"),
-                (py_p.as_posix(), f"{rem_base}/_studio_tts_run.py"),
-            ])
-            cmd = f'cd /d "{cosy_dir}" && "{rem_py}" -X utf8 _studio_tts_run.py _studio_tts_job.json'
-            subprocess.run(["ssh", host, cmd], check=True)
-            _sftp_batch(host, "get", [
-                (f"{rem_base}/{out_sub}/{c['id']}.wav", (chunks_dir / f"{c['id']}.wav").as_posix())
-                for c in to_synth
-            ])
+        def snapshot():
+            return {cid: sha256_file(path(cid)) if path(cid).is_file() else None
+                    for cid in signatures}
 
-    chunk_records = {}
-    for ch in chunks:
-        cid = ch["id"]
-        wp = chunks_dir / f"{cid}.wav"
-        if not wp.is_file():
-            raise FileNotFoundError(f"Expected synthesized chunk missing: {wp}")
-        chunk_records[cid] = {"sig": sigs[cid], "wav_sha": sha256_file(wp)}
+        before = snapshot()
+        ready, valid = {}, set()
+        wanted = set(signatures.values())
+        for cid, previous in cache.items():
+            if (not speech.valid_id(cid) or not isinstance(previous, dict)
+                    or previous.get("sig") not in wanted):
+                continue
+            source = path(cid)
+            if source.is_symlink() or not source.is_file() or sha256_file(source) != previous.get("wav_sha"):
+                continue
+            try:
+                speech.pcm_info(source)
+            except ValueError:
+                continue
+            ready[previous["sig"]] = (source, previous["wav_sha"])
+            if previous["sig"] == signatures.get(cid):
+                valid.add(cid)
 
-    rec = {"status": "done", "synthesized": [c["id"] for c in to_synth], "cached": kept, "chunks": chunk_records}
-    save_stage(proj, "tts", rec)
-    return {"stage": "tts", **rec}
+        kept, pending = [], []
+        for ch in chunks:
+            cid = ch["id"]
+            if cid in valid:
+                kept.append(cid)
+            else:
+                pending.append(ch)
+
+        if not pending and set(cache) == set(signatures):
+            return {"stage": "tts", **old, "cached": kept, "synthesized": [], "reused": []}
+
+        state_path = proj / "state.json"
+        targets = [path(ch["id"]) for ch in pending] + [state_path]
+        with stage_outputs(targets, replace=True) as files:
+            jobs, copies, synthesized, reused = [], [], [], []
+            for ch in pending:
+                cid = ch["id"]
+                sig = signatures[cid]
+                dest = files[path(cid)]
+                if sig in ready:
+                    copies.append((cid, dest, ready[sig]))
+                else:
+                    jobs.append((ch, dest))
+                    synthesized.append(cid)
+                    ready[sig] = (dest, None)
+            batch = speech.synthesize(cfg, jobs, _sftp_batch) if jobs else None
+            for cid, dest, (src, digest) in copies:
+                shutil.copyfile(src, dest)
+                if digest and sha256_file(dest) != digest:
+                    raise RuntimeError("Cached speech changed during reuse")
+                reused.append(cid)
+            records = {
+                cid: {"sig": sig, "wav_sha": sha256_file(files.get(path(cid), path(cid)))}
+                for cid, sig in signatures.items()
+            }
+            rec = dict(status="done", batch=batch, synthesized=synthesized, cached=kept,
+                       reused=reused, chunks=records)
+            save_stage(proj, "tts", rec, destination=files[state_path])
+            if ep != load_episode(proj) or state != load_state(proj) or before != snapshot():
+                raise RuntimeError("Speech inputs, project state or recordings changed during synthesis")
+        return {"stage": "tts", **rec}
 
 
 # ---------------------------------------------------------------------------
@@ -605,47 +604,147 @@ def _synth_apple_tech_bgm(out_path: pathlib.Path, dur_s: float, bpm: float = 104
         wf.writeframes(pcm.tobytes())
 
 
+def _audio_files(proj, ep):
+    from speech_batch import validate_chunks
+    validate_chunks((ep.get("tts") or {}).get("chunks") or [])
+    cfg = ep.get("audio") or {}
+    style = cfg.get("bgm_style") or ("none" if ep.get("design_mode") in ("blank", "adaptive")
+                                     else "apple_tech")
+    chunks = (ep.get("tts") or {}).get("chunks") or []
+    if not chunks and not cfg.get("external_bgm_wav") and style == "none" and not cfg.get("sfx"):
+        return {}
+    files = {"master": proj / cfg.get("master_wav", f"audio/mix_{ep['id']}.wav"),
+             "public": proj / cfg.get("public_wav", f"public/mix_{ep['id']}.wav"),
+             "timeline": proj / "src/timeline.json",
+             **{k: proj / f"audio/stems/{k}.wav" for k in ("voice", "music", "sfx")}}
+    if chunks:
+        for name in ("voice_clean.wav", "voice_metrics.json", "char_stamps.json"):
+            files[name] = proj / "audio" / name
+    if style == "apple_tech" and not cfg.get("external_bgm_wav"):
+        files["synth"] = proj / f"audio/bgm_{ep['id']}.wav"
+    return files
+
+
+def _audio_input(proj, ep):
+    cfg = ep.get("audio") or {}
+    external = cfg.get("external_bgm_wav")
+    chunks = (ep.get("tts") or {}).get("chunks") or []
+    inputs = {name: sha256_file(HERE / name) for name in
+              ("studio.py", "build_proto_audio.py", "dialogue_duck.py", "narrative_templates.py")}
+    return sha256_json({
+        "engine": inputs,
+        "episode": {k: ep.get(k) for k in ("id", "title", "fps", "width", "height",
+                                               "design_mode", "tts", "audio")},
+        "external": sha256_file(proj / external) if external else None,
+        "chunks": {c["id"]: sha256_file(proj / "audio/chunks" / (c["id"] + ".wav")) for c in chunks},
+    })
+
+
+def _audio_current(record, key, outputs):
+    return (record.get("status") == "done" and record.get("input_sha") == key
+            and all(p.is_file() and sha256_file(p) == record.get("files", {}).get(k)
+                    for k, p in outputs.items()))
+
+
+def _changed_speech(proj, ep, stages):
+    from speech_batch import validate_chunks
+    cfg = ep.get("tts") or {}
+    validate_chunks(cfg.get("chunks") or [])
+    if not cfg.get("enabled", True):
+        return []
+    receipt = stages.get("tts", {})
+    old = receipt.get("chunks", {}) if receipt.get("status") == "done" else {}
+    changed = []
+    for chunk in cfg.get("chunks") or []:
+        cid = chunk["id"]
+        path = proj / "audio/chunks" / (cid + ".wav")
+        # Projects with manual source recordings have no synthesis receipt.
+        if (not path.is_file() or "tts" in stages and (
+                old.get(cid, {}).get("sig") != _chunk_sig(cfg, chunk)
+                or old.get(cid, {}).get("wav_sha") != sha256_file(path))):
+            changed.append(cid)
+    return changed
+
+
+def _retire_mix(proj, previous):
+    """Detach a Studio-owned mix, preserving the edit and the old audio files."""
+    timeline = proj / "src/timeline.json"
+    if previous.get("status") != "done" or not timeline.is_file():
+        return {"stage": "audio", "status": "skipped", "reason": "no audio selected"}
+    if previous.get("timeline_sha") != sha256_file(timeline):
+        raise ValueError("Timeline edited outside Studio. Review audioFile and hasAudio before detaching.")
+    doc = read_json(timeline)
+    doc.update(hasAudio=False, audioFile="", lufs=None)
+    state = proj / "state.json"
+    with stage_outputs([timeline, state], replace=True) as files:
+        write_json(files[timeline], doc)
+        save_stage(proj, "audio", {"status": "detached", "timeline_sha": sha256_file(files[timeline])},
+                   destination=files[state])
+    return {"stage": "audio", "status": "detached"}
+
+
+def _mix_stale(proj, ep, previous):
+    outputs = _audio_files(proj, ep)
+    if not outputs:
+        return previous.get("status") == "done" and (proj / "src/timeline.json").is_file()
+    if not previous:
+        # Existing media may be produced by an episode's own builder.
+        return not (proj / "src/timeline.json").is_file()
+    try:
+        return not _audio_current(previous, _audio_input(proj, ep), outputs)
+    except FileNotFoundError:
+        return True
+
+
 def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
     ep = load_episode(proj)
+    outputs = _audio_files(proj, ep)
+    stages = load_state(proj)["stages"]
+    if not outputs:
+        return _retire_mix(proj, stages.get("audio", {}))
+    stale = _changed_speech(proj, ep, stages)
+    if stale:
+        raise ValueError(f"Missing or stale speech: {stale}. Run tts before mixing.")
+    inputs = _audio_input(proj, ep)
+    previous = stages.get("audio", {})
+    if not force and _audio_current(previous, inputs, outputs):
+        return {"stage": "audio", "status": "cached", "timeline": str(outputs["timeline"]),
+                "master_wav": str(outputs["master"])}
+    state = proj / "state.json"
+    targets = [*outputs.values(), state]
+    sources = [proj / "episode.json", *(proj / "audio/chunks").glob("*.wav")]
+    external = (ep.get("audio") or {}).get("external_bgm_wav")
+    if external:
+        sources.append(proj / external)
+    resolved = {p.resolve() for p in targets}
+    if len(resolved) != len(targets) or any(p.resolve() in resolved for p in sources):
+        raise ValueError("Mix outputs must not overlap each other or project sources")
+    with stage_outputs(targets, replace=True) as stage:
+        timeline = _mix_episode(proj, ep, outputs, stage)
+        write_json(stage[outputs["timeline"]], timeline)
+        hashes = {k: sha256_file(stage[p]) for k, p in outputs.items()}
+        if hashes["master"] != hashes["public"] or inputs != _audio_input(proj, load_episode(proj)):
+            raise RuntimeError("Mix inputs changed during the run. Run audio again.")
+        rec = {"status": "done", "input_sha": inputs, "files": hashes, "lufs": timeline["lufs"],
+               "duration_s": timeline["durationSec"], "master_sha": hashes["master"],
+               "timeline_sha": hashes["timeline"]}
+        save_stage(proj, "audio", rec, destination=stage[state])
+    return {"stage": "audio", **rec}
+
+
+def _mix_episode(proj, ep, outputs, stage):
+    import build_proto_audio as BPA
+
     audio_cfg = ep.get("audio") or {}
-    tts_chunks = (ep.get("tts") or {}).get("chunks") or []
     blank = ep.get("design_mode") in ("blank", "adaptive")
     bgm_style = audio_cfg.get("bgm_style") or ("none" if blank else "apple_tech")
     external = audio_cfg.get("external_bgm_wav")
-    if blank and not tts_chunks and not external and bgm_style == "none" and not audio_cfg.get("sfx"):
-        return {"stage": "audio", "status": "skipped", "reason": "no audio selected"}
+    if external:
+        external = str(proj / external)
+    tts_chunks = (ep.get("tts") or {}).get("chunks") or []
     if blank and not tts_chunks and not float(audio_cfg.get("target_dur_s") or 0) > 0:
         raise ValueError("Set audio.target_dur_s to the picture duration before mixing without narration.")
-    import build_proto_audio as BPA
-
-    master_wav = proj / audio_cfg.get("master_wav", f"audio/mix_{ep['id']}.wav")
-    public_wav = proj / audio_cfg.get("public_wav", f"public/mix_{ep['id']}.wav")
-    timeline_path = proj / "src" / "timeline.json"
-
-    chunk_hashes = {}
-    for ch in tts_chunks:
-        wp = proj / "audio" / "chunks" / f"{ch['id']}.wav"
-        if not wp.is_file():
-            raise FileNotFoundError(f"Missing chunk audio {wp}; run `studio.py <dir> tts` first.")
-        chunk_hashes[ch["id"]] = sha256_file(wp)
-
-    stems = proj / "audio" / "stems"
-    input_sha = sha256_json({"audio": audio_cfg, "engine": sha256_file(pathlib.Path(BPA.__file__)),
-                             "studio": sha256_file(pathlib.Path(__file__)), "tts": ep.get("tts"),
-                             "external_sha": sha256_file(pathlib.Path(external)) if external else None, "chunks": tts_chunks, "chunk_hashes": chunk_hashes})
-    prev = load_state(proj).get("stages", {}).get("audio", {})
-    if (
-        not force
-        and prev.get("input_sha") == input_sha
-        and master_wav.is_file()
-        and public_wav.is_file()
-        and timeline_path.is_file()
-        and all((stems / name).is_file() for name in ("music.wav", "voice.wav", "sfx.wav"))
-        and sha256_file(master_wav) == prev.get("master_sha") == sha256_file(public_wav)
-        and sha256_file(timeline_path) == prev.get("timeline_sha")
-    ):
-        return {"stage": "audio", "status": "cached", "timeline": str(timeline_path), "master_wav": str(master_wav)}
-
+    public_wav = outputs["public"]
     tts_cfg = ep.get("tts") or {}
     chunks_arg = [(c["id"], c["text"], NT.resolve_chunk_prosody(tts_cfg, c)[2]) for c in tts_chunks]
     cue_specs = [(c["match"], c["display"], c.get("highlights", [])) for c in audio_cfg.get("cues", [])]
@@ -657,6 +756,7 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
         pause_policy=audio_cfg.get("pause_policy"),
         lead_in_sec=float(audio_cfg.get("lead_in_sec", 0.12)),
         target_dur=audio_cfg.get("target_dur_s"),
+        output_dir=stage[proj / "audio/voice_clean.wav"].parent if tts_chunks else None,
     )
 
     segments = []
@@ -704,7 +804,7 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
 
     ext_bgm = external
     if bgm_style == "apple_tech" and not ext_bgm:
-        bgm_path = proj / "audio" / f"bgm_{ep['id']}.wav"
+        bgm_path = stage[outputs["synth"]]
         _synth_apple_tech_bgm(bgm_path, dur_total, bpm=float(audio_cfg.get("bpm", 104.0)))
         ext_bgm = str(bgm_path)
         mix_style = "neopop_groove"
@@ -716,20 +816,20 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
         dur_total,
         segments,
         beats,
-        str(master_wav),
+        str(stage[outputs["master"]]),
         audio_cfg={
             "bgm_style": mix_style,
             "bpm": float(audio_cfg.get("bpm", 104.0)),
             "bgm_gain_db": float(audio_cfg.get("bgm_gain_db", -25.0)),
+            "ducking": audio_cfg.get("ducking", {}),
             "duck_depth": float(audio_cfg.get("duck_depth", 0.72)),
             "sfx_paradigm": audio_cfg.get("sfx_paradigm", "none" if blank else "ui_pop"),
         },
         sfx_events=sfx_events,
         bgm_wav=ext_bgm,
-        stem_dir=stems,
+        stem_dir=stage[outputs["voice"]].parent,
     )
-    public_wav.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(master_wav, public_wav)
+    shutil.copy2(stage[outputs["master"]], stage[outputs["public"]])
 
     timeline = {
         "id": ep["id"],
@@ -745,17 +845,7 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
         "beats": beats,
         "cues": cues,
     }
-    write_json(timeline_path, timeline)
-    rec = {
-        "status": "done",
-        "input_sha": input_sha,
-        "duration_s": round(dur_total, 3),
-        "lufs": lufs,
-        "master_sha": sha256_file(master_wav),
-        "timeline_sha": sha256_file(timeline_path),
-    }
-    save_stage(proj, "audio", rec)
-    return {"stage": "audio", **rec}
+    return timeline
 
 
 # ---------------------------------------------------------------------------
@@ -771,11 +861,32 @@ def camera_enabled(ep):
     return (ep.get("line", "A") == "A" and ep.get("camera") is True
             and eligible and ep.get("width", 1920) * 9 == ep.get("height", 1080) * 16)
 
+def _camera_assets(proj, ep):
+    """Match camera_engine's output-relative asset lookup, including legacy boards."""
+    base = (proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")).parent
+    timeline = proj / "src/timeline.json"
+    if not timeline.is_file():
+        return
+    if ep.get("camera_sheet"):
+        rows = read_json(proj / ep["camera_sheet"])["edits"]
+    else:
+        rows = [c.get("camera") or {} for c in read_json(timeline).get("cues", [])]
+    for row in rows:
+        for key in ("clip", "left_clip", "right_clip"):
+            if row.get(key):
+                yield base / row[key]
+    if ep.get("camera_shots"):
+        for name in ("EvidenceVS.mp4", "EvidenceFullBleed.mp4", "quota.png"):
+            yield base / name
+
+
 def _src_tree_sha(proj: pathlib.Path) -> str:
     """Track project inputs, not timestamps, output files or publication copy."""
     episode = load_episode(proj)
-    keys = ("composition", "entry", "fps", "width", "height", "line", "camera", "camera_sheet", "camera_shots")
+    keys = ("composition", "entry", "production", "fps", "width", "height", "line", "camera", "camera_sheet", "camera_shots")
     config = {k: episode.get(k) for k in keys}
+    if "production" not in episode:
+        config.pop("production")
     config["camera_enabled"] = camera_enabled(episode)
     inputs = [proj / name for name in ("package.json", "tsconfig.json", "package-lock.json")]
     inputs.extend(proj.glob("remotion.config.*"))
@@ -785,11 +896,16 @@ def _src_tree_sha(proj: pathlib.Path) -> str:
         if path:
             inputs.append(proj / path)
     if camera_enabled(episode):
-        inputs.extend([HERE / "camera_plan.py", HERE / "camera_engine.py", proj / "audio/char_stamps.json"])
+        inputs.extend(_camera_assets(proj, episode))
+        inputs.extend([HERE / "camera_plan.py", HERE / "camera_engine.py"])
+        if stamp := _voice_attachment(proj, "char_stamps.json"):
+            inputs.append(stamp)
         inputs.extend(proj / episode[k] for k in ("camera_sheet", "camera_shots") if episode.get(k))
     # Episodes import shared components (including DirectorDsl) directly.
     # Conservatively invalidate on shared changes without evaluating TS imports.
-    shared = [HERE / "package-lock.json", HERE / "package.json", *(HERE / "src").rglob("*")]
+    shared = [HERE / "edit_map.py", HERE / "studio_proof.py", HERE / "package-lock.json", HERE / "package.json", *(HERE / "src").rglob("*")]
+    if "production" in episode:
+        shared.extend([HERE / "production_delivery.py", HERE / "canvas_delivery.py"])
     files = {}
     for path in set(inputs + shared):
         if path.is_file():
@@ -808,90 +924,50 @@ def _current_render(record, source, video, sheet, dynamic):
     if dynamic:
         outputs.extend([(video.with_suffix(".source.mp4"), "source_sha"),
                         (video.with_suffix(".edl.json"), "edl_sha")])
+    for name, sha in record.get("qa_sha", {}).items():
+        still = sheet.parent / name
+        if not still.is_file() or sha256_file(still) != sha:
+            return False
     return all(path.is_file() and record.get(key) == sha256_file(path) for path, key in outputs)
 
 
+def production_issue(proj, ep):
+    """An opt-in episode needs a current picture, mix and render, even for direct audit."""
+    if "production" not in ep:
+        return None
+    from production import picture_issue
+    if problem := picture_issue(proj, ep):
+        return problem
+    stages = load_state(proj)["stages"]
+    if _changed_speech(proj, ep, stages) or _mix_stale(proj, ep, stages.get("audio", {})):
+        return "missing or stale speech / mix"
+    master = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
+    sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
+    dynamic = camera_enabled(ep) and (proj / "src/timeline.json").is_file()
+    if not _current_render(stages.get("render", {}), _src_tree_sha(proj), master, sheet, dynamic):
+        return "missing or stale production render"
+    return None
+
+
 def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathlib.Path) -> list[int]:
-    from PIL import Image, ImageDraw
+    from studio_proof import sheet
 
-    tl_path = proj / "src" / "timeline.json"
-    fps = int(ep.get("fps", 30))
-    if tl_path.is_file():
-        tl = read_json(tl_path)
-        dur = float(tl.get("durationSec", 15.0))
-        segs = tl.get("segments") or []
-    else:
-        dur, segs = 15.0, []
-    video = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
-    decoded = ep.get("_decoded", False)
-    if decoded:
-        from media_tools import find_ffmpeg
-        ff = find_ffmpeg()
-        # One packet per frame in the studio's CFR MP4. Stream-copy so this
-        # also works with imageio-ffmpeg alone, without a full decode.
-        packets = subprocess.check_output([
-            ff, "-nostdin", "-v", "error", "-i", str(video), "-map", "0:v:0",
-            "-c:v", "copy", "-f", "framecrc", "-",
-        ])
-        total_f = sum(bool(line) and not line.startswith(b"#") for line in packets.splitlines())
-        if not total_f:
-            raise ValueError(f"No video frames available for QA in {video}")
-        dur = total_f / fps
-    else:
-        total_f = max(1, int(round(dur * fps)))
+    if ep.get("_decoded"):
+        return sheet(proj, ep, out_sheet)
+    return sheet(proj, ep, out_sheet, remotion_cli(proj), browser_options())
 
-    sample_ts = [0.05]  # Always include near-frame-0 to inspect default cover!
-    if segs:
-        for i, s in enumerate(segs):
-            t0 = float(s["t"])
-            t1 = float(segs[i + 1]["t"]) if i + 1 < len(segs) else dur
-            sample_ts.append(t0 + (t1 - t0) * 0.45)
-    while len(sample_ts) < 8:
-        sample_ts.append(dur * (len(sample_ts) + 0.5) / 9.0)
-    frames = [max(0, min(total_f - 1, int(round(t * fps)))) for t in sample_ts[:8]]
 
-    check_dir = out_sheet.parent
-    check_dir.mkdir(parents=True, exist_ok=True)
-    is_vert = int(ep.get("height", 1080)) > int(ep.get("width", 1920))
-    cols, rows = (4, 2) if is_vert else (2, 4)
-    tw, th = (360, 640) if is_vert else (640, 360)
-    sheet = Image.new("RGB", (cols * tw, rows * th), (244, 247, 251))
-    dr = ImageDraw.Draw(sheet)
-
-    for idx, fr in enumerate(frames):
-        still_p = check_dir / f"qa_{idx:02d}_f{fr}.png"
-        if decoded:
-            png = subprocess.check_output([
-                ff, "-nostdin", "-v", "error", "-ss", str(fr / fps), "-i", str(video),
-                "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-",
-            ])
-            if not png:
-                raise ValueError(f"Missing QA frame {fr} in {video}")
-            # Do not read a previous run's PNG if extraction yielded nothing.
-            still_p.write_bytes(png)
-        else:
-            subprocess.run(
-                [
-                    str(remotion_cli(proj)),
-                    "still",
-                    ep.get("entry", "src/index.ts"),
-                    ep["composition"],
-                    str(still_p),
-                    f"--frame={fr}",
-                    "--gl=swangle",
-                    *browser_options(),
-                    "--log=error",
-                ],
-                cwd=str(proj),
-                check=True,
-            )
-        im = Image.open(still_p).resize((tw, th), Image.Resampling.LANCZOS)
-        x, y = (idx % cols) * tw, (idx // cols) * th
-        sheet.paste(im, (x, y))
-        dr.rectangle([x + 8, y + 8, x + 210, y + 36], fill=(15, 23, 42))
-        dr.text((x + 14, y + 14), f"#{idx+1} f={fr} ({fr/fps:.1f}s)", fill=(16, 185, 129))
-    sheet.save(out_sheet, quality=90)
-    return frames
+def _voice_attachment(proj, name):
+    """Ignore leftovers after removing Studio narration. Manual projects keep their files."""
+    mix = load_state(proj).get("stages", {}).get("audio")
+    path = proj / "audio" / name
+    if not path.is_file():
+        return None
+    if mix is None:
+        return path
+    if mix.get("status") == "done" and mix.get("files", {}).get(name) == sha256_file(path):
+        return path
+    return None
 
 
 def _render_camera(proj, ep, source, out_mp4, staged):
@@ -906,7 +982,7 @@ def _render_camera(proj, ep, source, out_mp4, staged):
         if edits.exists() or edits.is_symlink():
             raise FileExistsError(edits)
         try:
-            render(source, movie, proj / "src/timeline.json", proj / "audio/char_stamps.json",
+            render(source, movie, proj / "src/timeline.json", _voice_attachment(proj, "char_stamps.json"),
                    proj / ep["camera_sheet"] if ep.get("camera_sheet") else None,
                    proj / ep["camera_shots"] if ep.get("camera_shots") else None)
             movie.replace(staged[out_mp4])
@@ -919,17 +995,25 @@ def _render_camera(proj, ep, source, out_mp4, staged):
 
 def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = False) -> dict[str, Any]:
     ep = load_episode(proj)
+    from production import picture_issue
+    if problem := picture_issue(proj, ep):
+        raise ValueError(f"Run production plan before rendering: {problem}")
     src_sha = _src_tree_sha(proj)
     out_mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     sheet_name = "frames_sheet" if frames_only else "final_sheet"
     out_sheet = proj / "check" / f"{sheet_name}_{ep['id']}.jpg"
     dynamic = not frames_only and camera_enabled(ep) and (proj / "src/timeline.json").is_file()
-    prev = load_state(proj).get("stages", {}).get("render", {})
+    stages = load_state(proj).get("stages", {})
+    if not frames_only and stages.get("audio") and _mix_stale(proj, ep, stages["audio"]):
+        raise ValueError("Studio mix is stale. Run audio before rendering.")
+    prev = stages.get("render", {})
     if not frames_only and not force and _current_render(prev, src_sha, out_mp4, out_sheet, dynamic):
         return {"stage": "render", "status": "cached", "mp4": str(out_mp4), "sheet": str(out_sheet)}
 
     _require_render_host()
-    cli = remotion_cli(proj)
+    from production_delivery import direct, deliver
+    use_picture = direct(ep)
+    cli = None if use_picture else remotion_cli(proj)
     state = proj / "state.json"
     source = out_mp4.with_suffix(".source.mp4") if dynamic else out_mp4
     edits = out_mp4.with_suffix(".edl.json")
@@ -939,7 +1023,12 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
 
     with stage_outputs([*targets, out_sheet, state], replace=True) as staged:
         qa_episode = dict(ep, _decoded=not frames_only)
-        if not frames_only:
+        if use_picture:
+            if not frames_only:
+                deliver(proj, ep, staged[out_mp4])
+            qa_episode.update(_decoded=True, output_mp4=ep["production"]["picture"] if frames_only
+                              else str(staged[out_mp4].resolve()))
+        elif not frames_only:
             log_path = out_mp4.parent / "render.log"
             with log_path.open("w", encoding="utf-8") as lf:
                 subprocess.run(
@@ -959,12 +1048,13 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
                 )
             if dynamic:
                 _render_camera(proj, ep, staged[source], out_mp4, staged)
+                qa_episode["_edl"] = staged[edits]
             qa_episode["output_mp4"] = str(staged[out_mp4].resolve())
 
         frames = _make_contact_sheet(proj, qa_episode, staged[out_sheet])
         receipt = staged.pop(state)  # Publish the state only after the individual QA frames.
         for still in staged[out_sheet].parent.glob("qa_*.png"):
-            staged[out_sheet.parent / still.name] = still
+            staged[out_sheet.parent / (("draft_" if frames_only else "") + still.name)] = still
         rec = {
             "status": "done",
             "frames_only": frames_only,
@@ -974,10 +1064,11 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
             "sheet": str(out_sheet),
             "sheet_sha": sha256_file(staged[out_sheet]),
             "qa_frames": frames,
+            "qa_sha": {p.name: sha256_file(f) for p, f in staged.items() if p.suffix == ".png"},
         }
         if dynamic:
             rec.update(source_sha=sha256_file(staged[source]), edl_sha=sha256_file(staged[edits]))
-        if src_sha != _src_tree_sha(proj):
+        if src_sha != _src_tree_sha(proj) or picture_issue(proj, ep):
             raise RuntimeError("Render inputs changed during the run. Run render again.")
         save_stage(proj, "render_frames" if frames_only else "render", rec, destination=receipt)
         staged[state] = receipt
@@ -1002,65 +1093,108 @@ def _preview_path(proj, ep, master, requested=None):
     return sibling if sibling.is_file() else None
 
 
+def _audit_inputs(proj, ep, preview=None):
+    from profiles.loader import resolve_profile_path
+
+    master = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
+    small = _preview_path(proj, ep, master, preview)
+    if small and small.samefile(master):
+        raise ValueError("Audit requires a separate preview")
+    profile = ep.get("audit_profile", "a_line_16x9")
+    timeline = proj / "src/timeline.json"
+    voice = _voice_attachment(proj, "voice_metrics.json")
+    stamps = _voice_attachment(proj, "char_stamps.json")
+    paths = {"timeline": timeline if timeline.is_file() else None, "voice": voice,
+             "stamps": stamps, "policy": resolve_profile_path(profile),
+             "audit": HERE / "audit_v3.py", "profiles": HERE / "profiles/loader.py"}
+    relative = str(small.relative_to(proj) if small.is_relative_to(proj) else small) if small else None
+    snapshot = dict(mp4_sha=sha256_file(master), preview_sha=sha256_file(small) if small else None,
+                    preview_mp4=relative, profile=profile,
+                    scope="delivery" if small else "master_only",
+                    vibe=(ep.get("design_system") or {}).get("vibe_paradigm"),
+                    sources={k: sha256_file(p) if p else None for k, p in paths.items()})
+    return snapshot, master, small, paths
+
+
+def _safety_passed(summary):
+    return (isinstance(summary, dict) and type(summary.get("safety_total")) is int
+            and type(summary.get("safety_passed")) is int
+            and summary["safety_total"] == summary["safety_passed"] > 0)
+
+
+def _audit_current(proj, ep, record):
+    if record.get("status") != "pass":
+        return False
+    try:
+        snapshot, _, small, _ = _audit_inputs(proj, ep)
+        # Minimal legacy receipts can lead only to preview/manual review.
+        # They carry no report or configuration evidence for publication.
+        if ("sources" not in record and "report" not in record and "profile" not in record
+                and (small is None or _skip_cover(ep))):
+            return all(record.get(k) == snapshot[k] for k in ("mp4_sha", "preview_sha", "preview_mp4"))
+        return (all(record.get(k) == value for k, value in snapshot.items())
+                and _safety_passed(record.get("summary"))
+                and (not small or _safety_passed(record.get("preview_summary")))
+                and record.get("report_sha") == sha256_file(proj / "out/audit_v3.json"))
+    except (OSError, ValueError):
+        return False
+
+
 def cmd_audit(proj: pathlib.Path, strict: bool = False, skip_asr: bool = True,
               preview: str | None = None) -> dict[str, Any]:
     ep = load_episode(proj)
-    out_mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
-    if not out_mp4.is_file():
-        raise FileNotFoundError(f"Missing rendered video: {out_mp4}")
-
-    out_json = proj / "out" / "audit_v3.json"
-    small = _preview_path(proj, ep, out_mp4, preview)
-    profile = ep.get("audit_profile", "a_line_16x9")
-    cmd = [
-        sys.executable,
-        str(HERE / "audit_v3.py"),
-        str(out_mp4),
-        "--profile",
-        profile,
-    ]
-    if small is not None:
+    if problem := production_issue(proj, ep):
+        raise ValueError(f"Cannot audit: {problem}")
+    snapshot, master, small, paths = _audit_inputs(proj, ep, preview)
+    out_json = proj / "out/audit_v3.json"
+    state = proj / "state.json"
+    cmd = [sys.executable, str(paths["audit"]), str(master), "--profile", snapshot["profile"]]
+    if small:
         cmd += ["--preview", str(small)]
-    vibe_paradigm = (ep.get("design_system") or {}).get("vibe_paradigm")
-    if vibe_paradigm in ("one_shot_sim", "beat_cut_vibe"):
-        cmd += ["--vibe-paradigm", vibe_paradigm]
+    if snapshot["vibe"] in ("one_shot_sim", "beat_cut_vibe"):
+        cmd += ["--vibe-paradigm", snapshot["vibe"]]
     if skip_asr:
         cmd.append("--skip-asr")
     if strict:
         cmd.append("--strict")
-    if (proj / "audio" / "voice_metrics.json").is_file():
-        cmd += ["--voice", str(proj / "audio" / "voice_metrics.json")]
-    if (proj / "src" / "timeline.json").is_file():
-        cmd += ["--timeline", str(proj / "src" / "timeline.json")]
+    for key in ("voice", "timeline", "stamps"):
+        if paths[key]:
+            cmd += ["--" + key, str(paths[key])]
 
-    # A decoder failure may leave no report. Never reuse the previous run's JSON.
-    out_json.parent.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(dir=out_json.parent) as temp:
-        fresh = pathlib.Path(temp) / out_json.name
+    with stage_outputs([out_json, state], replace=True) as staged:
+        fresh = staged[out_json]
+        if paths["timeline"] and not paths["stamps"]:
+            # Otherwise audit_v3 auto-discovers a previous narration's timestamps.
+            empty = fresh.parent / "no-speech.json"
+            write_json(empty, [])
+            cmd += ["--stamps", str(empty)]
         cp = subprocess.run(cmd + ["--out", str(fresh)], capture_output=True, text=True)
-        rep = read_json(fresh) if fresh.is_file() else {}
-        if not rep:
+        try:
+            rep = read_json(fresh) if fresh.is_file() else {}
+        except (UnicodeError, json.JSONDecodeError):
+            rep = {}
+        if not isinstance(rep, dict) or not rep:
             rep = {"error": cp.stderr or "audit returned no report"}
-        write_json(out_json, rep)
+            write_json(fresh, rep)
+        summary = rep.get("summary", {})
+        pair = rep.get("preview")
+        alternate = pair.get("summary") if isinstance(pair, dict) else None
+        passed = (cp.returncode == 0 and _safety_passed(summary)
+                  and (small is None or _safety_passed(alternate)))
+        rec = {**snapshot, "status": "pass" if passed else "fail",
+               "preview_summary": alternate, "summary": summary, "skip_asr": skip_asr,
+               "failed_checks": rep.get("failed_checks", []),
+               "report": str(out_json), "report_sha": sha256_file(fresh)}
+        receipt = staged.pop(state)
         for report in fresh.parent.glob("*.surgery.*"):
-            report.replace(out_json.parent / report.name)
-    summary = rep.get("summary", {})
-    passed = cp.returncode == 0 and summary.get("safety_passed", 0) == summary.get("safety_total", -1)
-    relative = str(small.relative_to(proj) if small.is_relative_to(proj) else small) if small else None
-    rec = {
-        "status": "pass" if passed and (small is None or rep.get("preview")) else "fail",
-        "mp4_sha": sha256_file(out_mp4),
-        "scope": "delivery" if small is not None else "master_only",
-        "preview_mp4": relative,
-        "preview_sha": sha256_file(small) if small and small.is_file() else None,
-        "preview_summary": rep.get("preview", {}).get("summary"),
-        "profile": profile,
-        "summary": summary,
-        "failed_checks": rep.get("failed_checks", []),
-        "report": str(out_json),
-    }
-    save_stage(proj, "audit", rec)
-    if cp.returncode != 0 or not summary or (strict and rec["status"] != "pass"):
+            staged[out_json.parent / report.name] = report
+        save_stage(proj, "audit", rec, destination=receipt)
+        staged[state] = receipt
+        current = load_episode(proj)
+        if (snapshot != _audit_inputs(proj, current, preview)[0]
+                or current.get("production") != ep.get("production") or production_issue(proj, current)):
+            raise RuntimeError("Audit inputs changed during the run. Run audit again.")
+    if cp.returncode != 0 or not summary or (strict and not passed):
         raise RuntimeError(f"audit_v3 failed:\n{cp.stdout}\n{cp.stderr}")
     return {"stage": "audit", **rec}
 
@@ -1158,47 +1292,66 @@ p{{font-size:36px;line-height:1.45;color:{sub_fg};font-weight:600;}}
 </body></html>"""
 
 
+def _skip_cover(ep):
+    return ep.get("design_mode") in ("blank", "adaptive") and not (ep.get("cover") or {}).get("theme")
+
+
+def _cover_plan(proj, ep):
+    cov = ep.get("cover") or {}
+    horizontal = int(ep.get("width", 1920)) >= int(ep.get("height", 1080))
+    formats = {"bilibili": (1920, 1080, "bili_16x9"),
+               "xhs": (1920, 1080, "xhs_16x9") if horizontal else (1080, 1440, "xhs_3x4"),
+               "douyin": (1080, 1920, "douyin_9x16")}
+    targets = {}
+    for platform in cov.get("platforms") or (["bilibili", "xhs"] if horizontal else ["douyin"]):
+        if platform not in formats or platform in targets:
+            raise ValueError(f"Unknown or duplicate cover platform: {platform}")
+        w, h, suffix = formats[platform]
+        targets[platform] = (w, h, proj / "out" / f"cover_{ep['id']}_{suffix}.jpg")
+    assets = [proj / rel for rel in cov.get("assets", [])]
+    outputs = {p.resolve() for _, _, p in targets.values()}
+    if any(asset.resolve() in outputs for asset in assets):
+        raise ValueError("Cover output overlaps an input asset")
+    key = sha256_json({"cover": cov, "id": ep["id"], "horizontal": horizontal,
+                       "assets": [sha256_file(p) for p in assets],
+                       "renderer": sha256_file(pathlib.Path(__file__))})
+    return key, targets, assets, horizontal
+
+
+def _cover_current(previous, key, targets):
+    return (previous.get("status") == "done" and previous.get("cov_sha") == key
+            and all(p.is_file() and previous.get("hashes", {}).get(k) == sha256_file(p)
+                    for k, (_, _, p) in targets.items()))
+
+
 def cmd_cover(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
     ep = load_episode(proj)
-    cov = ep.get("cover") or {}
-    if ep.get("design_mode") in ("blank", "adaptive") and not cov.get("theme"):
+    if _skip_cover(ep):
         return {"stage": "cover", "status": "skipped", "reason": "no cover theme selected"}
-    is_horiz_video = int(ep.get("width", 1920)) >= int(ep.get("height", 1080))
-    # Rule learned from 013: horizontal 16:9 videos on Xiaohongshu get center-cropped
-    # to 16:9 if you upload a 3:4 cover, clipping top headlines. Match video aspect!
-    targets = []
-    platforms = cov.get("platforms") or (["bilibili", "xhs"] if is_horiz_video else ["douyin"])
-    for plat in platforms:
-        if plat == "bilibili":
-            targets.append(("bilibili", 1920, 1080, proj / "out" / f"cover_{ep['id']}_bili_16x9.jpg"))
-        elif plat == "xhs":
-            if is_horiz_video:
-                targets.append(("xhs", 1920, 1080, proj / "out" / f"cover_{ep['id']}_xhs_16x9.jpg"))
-            else:
-                targets.append(("xhs", 1080, 1440, proj / "out" / f"cover_{ep['id']}_xhs_3x4.jpg"))
-        elif plat == "douyin":
-            targets.append(("douyin", 1080, 1920, proj / "out" / f"cover_{ep['id']}_douyin_9x16.jpg"))
-
-    asset_uris = []
-    for rel in cov.get("assets") or []:
-        ap = proj / rel
-        if ap.is_file():
-            mime = "image/jpeg" if ap.suffix.lower() in (".jpg", ".jpeg") else "image/png"
-            asset_uris.append(f"data:{mime};base64," + base64.b64encode(ap.read_bytes()).decode("ascii"))
-
-    cov_sha = sha256_json({"cover": cov, "is_horiz": is_horiz_video, "assets": cov.get("assets", [])})
+    key, targets, assets, horizontal = _cover_plan(proj, ep)
     prev = load_state(proj).get("stages", {}).get("cover", {})
-    if not force and prev.get("cov_sha") == cov_sha and all(p.is_file() for _, _, _, p in targets):
-        return {"stage": "cover", "status": "cached", "files": {k: str(p) for k, _, _, p in targets}}
+    outputs = {k: str(p) for k, (_, _, p) in targets.items()}
+    if not force and _cover_current(prev, key, targets):
+        return {"stage": "cover", "status": "cached", "files": outputs}
 
     _require_render_host()
-    out_files = {}
-    for plat, w, h, out_p in targets:
-        _render_html_jpg(_cover_html(cov, w, h, asset_uris), w, h, out_p)
-        out_files[plat] = str(out_p)
-
-    rec = {"status": "done", "cov_sha": cov_sha, "video_aspect": "16:9" if is_horiz_video else "9:16", "files": out_files}
-    save_stage(proj, "cover", rec)
+    uris = []
+    for path in assets:
+        mime = "image/jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+        uris.append(f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii"))
+    state = proj / "state.json"
+    with stage_outputs([p for _, _, p in targets.values()] + [state], replace=True) as staged:
+        hashes = {}
+        for platform, (w, h, path) in targets.items():
+            html = _cover_html(ep.get("cover") or {}, w, h, uris)
+            _render_html_jpg(html, w, h, staged[path])
+            hashes[platform] = sha256_file(staged[path])
+        rec = {"status": "done", "cov_sha": key, "video_aspect": "16:9" if horizontal else "9:16",
+               "files": outputs, "hashes": hashes}
+        save_stage(proj, "cover", rec, destination=staged[state])
+        current = load_episode(proj)
+        if _skip_cover(current) or key != _cover_plan(proj, current)[0]:
+            raise RuntimeError("Cover inputs changed during the run. Run cover again.")
     return {"stage": "cover", **rec}
 
 
@@ -1276,18 +1429,26 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
         "aspect": f"{ep.get('width')}x{ep.get('height')}",
         "stages": {k: v.get("status") for k, v in st.items()},
     }
-    if tts_needed and st.get("tts", {}).get("status") != "done":
-        missing = [c["id"] for c in ep["tts"]["chunks"] if not (proj / "audio/chunks" / f"{c['id']}.wav").is_file()]
-        if missing:
-            summary["next"] = {"stage": "tts", "cmd": f'studio.py "{proj}" tts', "missing_chunks": missing}
-            return summary
-    if tts_needed and not (proj / "src/timeline.json").is_file():
+    changed = _changed_speech(proj, ep, st) if tts_needed else []
+    if changed:
+        summary["stages"]["tts"] = "stale" if st.get("tts") else "pending"
+        summary["next"] = {"stage": "tts", "cmd": f'studio.py "{proj}" tts', "missing_chunks": changed}
+        return summary
+    if _mix_stale(proj, ep, st.get("audio", {})):
+        summary["stages"]["audio"] = "stale" if st.get("audio") else "pending"
         summary["next"] = {"stage": "audio", "cmd": f'studio.py "{proj}" audio'}
+        return summary
+    from production import picture_issue
+    if problem := picture_issue(proj, ep):
+        summary["stages"]["production"] = "pending"
+        spec = ep["production"].get("spec", "production.json")
+        summary["next"] = {"stage": "production", "note": problem,
+                           "cmd": f'studio.py "{proj}" production --spec "{spec}" plan'}
         return summary
     render = st.get("render", {})
     sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
     dynamic = camera_enabled(ep) and (proj / "src/timeline.json").is_file()
-    stale = bool(render.get("src_sha") and not _current_render(
+    stale = bool(("production" in ep or render.get("src_sha")) and not _current_render(
         render, _src_tree_sha(proj), out_mp4, sheet, dynamic))
     if stale:
         summary["stages"]["render"] = "stale"
@@ -1298,26 +1459,37 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
             summary["next"] = {"stage": "render", "cmd": f'studio.py "{proj}" render'}
         return summary
     last = st.get("audit", {})
-    small = _preview_path(proj, ep, out_mp4)
-    if (last.get("status") != "pass" or last.get("mp4_sha") != sha256_file(out_mp4)
-            or (small and (not small.is_file() or last.get("preview_sha") != sha256_file(small)))):
+    if not _audit_current(proj, ep, last):
         if last.get("status") == "pass":
             summary["stages"]["audit"] = "stale"
         summary["next"] = {"stage": "audit", "cmd": f'studio.py "{proj}" audit --strict'}
         return summary
-    if small is None:
+    if _preview_path(proj, ep, out_mp4) is None:
         summary["next"] = {"stage": "preview", "note": "仅母版已审。请在 Windows 导出预览，再用 audit --preview <文件> --strict 复核两版。"}
         return summary
-    if ep.get("design_mode") in ("blank", "adaptive") and not (ep.get("cover") or {}).get("theme"):
+    if _skip_cover(ep):
         summary["next"] = {"stage": "review", "note": "未指定封面，成片待审"}
         return summary
-    if st.get("cover", {}).get("status") != "done":
+    cover = st.get("cover", {})
+    try:
+        key, targets, _, _ = _cover_plan(proj, ep)
+        current = _cover_current(cover, key, targets)
+    except (OSError, ValueError):
+        current = False
+    if not current:
+        if cover.get("status") == "done":
+            summary["stages"]["cover"] = "stale"
         if _cloud_workspace():
             summary["next"] = {"stage": "cover", "host": "render-host", "note": "在 Windows 项目副本生成封面"}
         else:
             summary["next"] = {"stage": "cover", "cmd": f'studio.py "{proj}" cover'}
         return summary
-    summary["next"] = {"stage": "publish_draft", "cmd": f'publish_waymark.py "{proj}" --platform bilibili --dry-run'}
+    platform = next((key for key in targets if key in ("bilibili","xhs")), None)
+    if platform:
+        summary["next"] = {"stage": "publish_draft",
+                           "cmd": f'publish_waymark.py "{proj}" --platform {platform} --dry-run'}
+    else:
+        summary["next"] = {"stage": "review", "note": "封面目标不在当前草稿工具支持范围，请线下审核"}
     return summary
 
 
@@ -1350,6 +1522,21 @@ def main() -> None:
     sub.add_parser("status")
     sub.add_parser("next")
     sub.add_parser("story-check")
+    import production
+    production.add_commands(sub.add_parser("production", help="Local shot queue and conform"))
+    frame = sub.add_parser("frame-plan", help="Solve a camera path from protected regions")
+    frame.add_argument("regions")
+    frame.add_argument("--out")
+    edit = sub.add_parser("edit-map", help="Inspect the display timeline without media or accounts")
+    edit.add_argument("--timeline", default="src/timeline.json")
+    edit.add_argument("--compare", help="earlier timeline, relative to project")
+    edit.add_argument("--states", help="per-shot continuity annotations")
+    edit.add_argument("--retention", help="anonymous playback buckets for this timeline")
+    captions = sub.add_parser("captions", help="Write switchable WebVTT captions")
+    captions.add_argument("--timeline", default="src/timeline.json")
+    captions.add_argument("--sounds")
+    captions.add_argument("--out", default="out/captions.vtt")
+    captions.add_argument("--replace", action="store_true")
     sub.add_parser("research-check", help="Read-only evidence and shot review")
 
     p_tts = sub.add_parser("tts")
@@ -1396,6 +1583,43 @@ def main() -> None:
             ap.error(str(exc))
     elif args.cmd in ("status", "next"):
         res = cmd_status(proj)
+    elif args.cmd == "production":
+        try:
+            res = production.command(proj, args)
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            ap.error(str(exc))
+    elif args.cmd == "frame-plan":
+        from framing import plan_framing
+        try:
+            res = plan_framing(read_json(proj / args.regions))
+            if args.out and res["ok"]:
+                dest = proj / args.out
+                with stage_outputs([dest]) as files:
+                    write_json(files[dest], res)
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            ap.error(str(exc))
+    elif args.cmd == "edit-map":
+        import edit_map
+        try:
+            res = edit_map.compile_edit(read_json(proj / args.timeline))
+            res["qa_frames"] = edit_map.samples(res["frames"], res["shots"])
+            if args.compare:
+                old = edit_map.compile_edit(read_json(proj / args.compare))
+                res["changes"] = edit_map.compare(old, res)
+            if args.states:
+                res["continuity"] = edit_map.continuity(res, read_json(proj / args.states))
+            if args.retention:
+                res["playback"] = edit_map.retention(res, read_json(proj / args.retention))
+        except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
+            ap.error(str(exc))
+    elif args.cmd == "captions":
+        from captions import export
+        try:
+            export(proj / args.timeline, proj / args.out, proj / args.sounds if args.sounds else None,
+                   replace=args.replace)
+            res = {"captions": str(proj / args.out)}
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            ap.error(str(exc))
     elif args.cmd == "research-check":
         from research_gate import check
         res = check(proj)
@@ -1404,7 +1628,10 @@ def main() -> None:
     elif args.cmd == "tts":
         res = cmd_tts(proj, force=args.force)
     elif args.cmd == "audio":
-        res = cmd_audio(proj, force=args.force)
+        try:
+            res = cmd_audio(proj, force=args.force)
+        except (OSError, ValueError, RuntimeError) as exc:
+            ap.error(str(exc))
     elif args.cmd == "render":
         try:
             res = cmd_render(proj, frames_only=args.frames_only, force=args.force)
