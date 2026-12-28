@@ -37,12 +37,6 @@ AI_VIDEO_ROOT = HERE.parent
 CLOUD_ROOT = pathlib.Path.home() / "assistant-home" / "work" / "ai-video"
 DESIGNS = ("blank", "preset", "adaptive")
 NODES = HERE / "node_modules"
-VENV_PY = pathlib.Path("/home/runner/.venvs/tools/bin/python")
-NODE_BIN = pathlib.Path("/home/runner/tools/node/bin")
-CHROME_CANDIDATES = [
-    pathlib.Path("/home/runner/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome"),
-    pathlib.Path.home() / ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
-]
 
 sys.path.insert(0, str(HERE))
 import design_genesis as DG  # noqa: E402
@@ -104,29 +98,39 @@ def save_stage(proj: pathlib.Path, stage: str, record: dict[str, Any]) -> dict[s
     return st
 
 
-def ensure_node_modules(proj: pathlib.Path) -> None:
-    nm = proj / "node_modules"
-    if not nm.exists():
-        nm.symlink_to(NODES, target_is_directory=True)
+def remotion_cli(proj: pathlib.Path) -> pathlib.Path:
+    # Prefer a project's own pinned CLI. Resolve dependencies only for a render,
+    # so init and cache hits also work on hosts without npm or symlink rights.
+    local = proj / "node_modules"
+    modules = local if local.is_dir() else NODES
+    binary = modules / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
+    if not binary.is_file():
+        raise FileNotFoundError(f"Missing {binary}. Install project dependencies or run npm ci in {HERE}.")
+    if modules == NODES and not local.is_dir():
+        try:
+            local.symlink_to(NODES, target_is_directory=True)
+        except OSError as exc:
+            raise OSError(f"Cannot link {local}. Install Remotion locally or enable directory links.") from exc
+    return binary
 
 
-def run_env() -> dict[str, str]:
-    env = os.environ.copy()
-    extra = [str(NODE_BIN), "/home/runner/bin"]
-    env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
-    if pathlib.Path("/home/runner/bin/ffmpeg").is_file():
-        env.setdefault("FFMPEG", "/home/runner/bin/ffmpeg")
-    return env
+def browser_options() -> list[str]:
+    return [f"--browser-executable={find_chrome()}"] if os.getenv("CHROME_PATH") else []
 
 
 def find_chrome() -> pathlib.Path:
-    for c in CHROME_CANDIDATES:
-        if c.is_file():
-            return c
-    found = shutil.which("chromium") or shutil.which("google-chrome")
-    if found:
-        return pathlib.Path(found)
-    raise FileNotFoundError("Headless Chromium not found for cover rendering.")
+    override = os.getenv("CHROME_PATH")
+    names = [override] if override else ["chromium", "google-chrome", "chromium-browser", "chrome", "msedge"]
+    for name in names:
+        found = shutil.which(name)
+        if found:
+            return pathlib.Path(found).resolve()
+    if not override:
+        cache = pathlib.Path(os.getenv("PLAYWRIGHT_BROWSERS_PATH", pathlib.Path.home() / ".cache/ms-playwright"))
+        for path in sorted(cache.glob("chromium-*/chrome-*/chrome"), reverse=True):
+            if path.is_file() and os.access(path, os.X_OK):
+                return path
+    raise FileNotFoundError("Set CHROME_PATH to the Chrome or Chromium executable for cover rendering.")
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +262,6 @@ def cmd_init(
         },
     }
     write_json(ep_file, episode)
-    ensure_node_modules(proj)
     for d in ("src", "public/assets", "audio/chunks", "check", "out"):
         (proj / d).mkdir(parents=True, exist_ok=True)
     if not (proj / "package.json").exists():
@@ -350,33 +353,36 @@ def cmd_style(
 
 def cmd_promote(proj: pathlib.Path, run_dir: pathlib.Path, design: str = "blank") -> dict[str, Any]:
     """Promote an owner-approved B-line idea-to-vibe run into a full production project."""
+    from vibe_preview import inspect_run
+
     run_dir = run_dir.resolve()
-    rev_file = run_dir / "review.json"
-    prev_file = run_dir / "preview.json"
-    sb_file = run_dir / "storyboard.json"
-    sel_file = run_dir / "selected.json"
-    for f in (rev_file, prev_file, sb_file, sel_file):
-        if not f.is_file():
-            raise FileNotFoundError(f"Cannot promote {run_dir}: missing {f.name}")
+    try:
+        state = inspect_run(run_dir)
+        rev = read_json(run_dir / "review.json")
+    except (KeyError, TypeError, AttributeError, OSError) as exc:
+        raise ValueError(f"Promote blocked: incomplete B-line run ({exc}). Restore inputs and run workflow.py next.") from exc
+    if not state.approved(rev):
+        raise ValueError("Promote blocked: need an owner selection and approval bound to the current "
+                         "preview, shots and sources. Run workflow.py <run> next, render and review.")
 
-    rev = read_json(rev_file)
-    prev = read_json(prev_file)
-    sb = read_json(sb_file)
-    sel = read_json(sel_file)
-    if rev.get("decision") != "pass" or rev.get("reviewer") != "owner":
-        raise ValueError("Promote blocked: roughcut must have decision=pass by reviewer=owner.")
-    if sel.get("by") != "owner":
-        raise ValueError("Promote blocked: selected.json must be chosen by owner (not engineering-fixture).")
-    if rev.get("preview_sha256") != prev.get("sha256") or prev.get("revision") != sb.get("revision"):
-        raise ValueError("Promote blocked: review.json does not match current preview/storyboard revision.")
+    # Freeze just the reviewed files before creating a project. Other TSX drafts
+    # in src/ must not silently become part of the promoted episode.
+    sources = {}
+    for name, shot in state.shots.items():
+        src = run_dir / "src" / f"{name}.tsx"
+        data = src.read_bytes()
+        if sha256_bytes(data) != shot.source:
+            raise ValueError(f"Promote blocked: source changed during promotion ({name}).")
+        sources[src.name] = data
 
-    card = sel["card"]
+    sb = state.storyboard
+    card = state.selected["card"]
     ep_id = card["id"]
     res = cmd_init(proj, "B", ep_id, card["title"], design=design)
     ep = load_episode(proj)
     ep["source_vibe_run"] = {
         "run_dir": str(run_dir),
-        "preview_sha256": prev["sha256"],
+        **state.review_key(),
         "revision": sb["revision"],
         "theme": card["theme"],
         "owner_review_note": rev.get("note", ""),
@@ -411,11 +417,11 @@ def cmd_promote(proj: pathlib.Path, run_dir: pathlib.Path, design: str = "blank"
     # Copy approved roughcut shot TSX files into src/roughcut_shots/ as reference
     ref_dir = proj / "src" / "roughcut_shots"
     ref_dir.mkdir(parents=True, exist_ok=True)
-    for tsx in (run_dir / "src").glob("*.tsx"):
-        shutil.copy2(tsx, ref_dir / tsx.name)
+    for filename, data in sources.items():
+        (ref_dir / filename).write_bytes(data)
 
-    save_stage(proj, "promote", {"status": "done", "from_run": str(run_dir), "preview_sha256": prev["sha256"]})
-    return {**res, "promoted_from": str(run_dir), "shots_copied": len(list(ref_dir.glob("*.tsx")))}
+    save_stage(proj, "promote", {"status": "done", "from_run": str(run_dir), **state.review_key()})
+    return {**res, "promoted_from": str(run_dir), "shots_copied": len(sources)}
 
 
 # ---------------------------------------------------------------------------
@@ -779,19 +785,39 @@ def camera_enabled(ep):
             and eligible and ep.get("width", 1920) * 9 == ep.get("height", 1080) * 16)
 
 def _src_tree_sha(proj: pathlib.Path) -> str:
-    h = hashlib.sha256()
-    for p in sorted((proj / "src").rglob("*")):
-        if p.is_file():
-            h.update(p.relative_to(proj).as_posix().encode("utf-8"))
-            h.update(sha256_file(p).encode("utf-8"))
-    episode=load_episode(proj)
+    """Track project inputs, not timestamps, output files or publication copy."""
+    episode = load_episode(proj)
+    keys = ("composition", "entry", "fps", "width", "height", "line", "camera", "camera_sheet", "camera_shots")
+    config = {k: episode.get(k) for k in keys}
+    config["camera_enabled"] = camera_enabled(episode)
+    inputs = [proj / name for name in ("package.json", "tsconfig.json", "package-lock.json")]
+    inputs.extend(proj.glob("remotion.config.*"))
+    for tree in ("src", "public"):
+        inputs.extend((proj / tree).rglob("*"))
+    for path in (episode.get("entry"), episode.get("audio", {}).get("public_wav")):
+        if path:
+            inputs.append(proj / path)
     if camera_enabled(episode):
-        for src in [HERE/'camera_plan.py',HERE/'camera_engine.py',proj/'audio/char_stamps.json',proj/'episode.json']+[proj/episode[k] for k in ('camera_sheet','camera_shots') if episode.get(k)]:
-            if src.is_file():h.update(sha256_file(src).encode())
-    pub_mix = proj / load_episode(proj).get("audio", {}).get("public_wav", "")
-    if pub_mix.is_file():
-        h.update(sha256_file(pub_mix).encode("utf-8"))
-    return h.hexdigest()
+        inputs.extend([HERE / "camera_plan.py", HERE / "camera_engine.py", proj / "audio/char_stamps.json"])
+        inputs.extend(proj / episode[k] for k in ("camera_sheet", "camera_shots") if episode.get(k))
+    # Episodes import shared components (including DirectorDsl) directly.
+    # Conservatively invalidate on shared changes without evaluating TS imports.
+    shared = [HERE / "package-lock.json", HERE / "package.json", *(HERE / "src").rglob("*")]
+    files = {}
+    for path in set(inputs + shared):
+        if path.is_file():
+            if path.is_relative_to(HERE):
+                name = "_lib/" + path.relative_to(HERE).as_posix()
+            else:
+                name = (path.relative_to(proj) if path.is_relative_to(proj) else path).as_posix()
+            files[name] = sha256_file(path)
+    return sha256_json([config, files])
+
+
+def _current_render(record, source, video):
+    return (record.get("status") == "done" and not record.get("frames_only")
+            and record.get("src_sha") == source and video.is_file()
+            and record.get("mp4_sha") == sha256_file(video))
 
 
 def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathlib.Path) -> list[int]:
@@ -805,7 +831,23 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
         segs = tl.get("segments") or []
     else:
         dur, segs = 15.0, []
-    total_f = max(8, int(round(dur * fps)))
+    video = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
+    decoded = ep.get("_decoded", False)
+    if decoded:
+        from media_tools import find_ffmpeg
+        ff = find_ffmpeg()
+        # One packet per frame in the studio's CFR MP4. Stream-copy so this
+        # also works with imageio-ffmpeg alone, without a full decode.
+        packets = subprocess.check_output([
+            ff, "-nostdin", "-v", "error", "-i", str(video), "-map", "0:v:0",
+            "-c:v", "copy", "-f", "framecrc", "-",
+        ])
+        total_f = sum(bool(line) and not line.startswith(b"#") for line in packets.splitlines())
+        if not total_f:
+            raise ValueError(f"No video frames available for QA in {video}")
+        dur = total_f / fps
+    else:
+        total_f = max(1, int(round(dur * fps)))
 
     sample_ts = [0.05]  # Always include near-frame-0 to inspect default cover!
     if segs:
@@ -815,9 +857,8 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
             sample_ts.append(t0 + (t1 - t0) * 0.45)
     while len(sample_ts) < 8:
         sample_ts.append(dur * (len(sample_ts) + 0.5) / 9.0)
-    frames = [max(0, min(total_f - 2, int(round(t * fps)))) for t in sample_ts[:8]]
+    frames = [max(0, min(total_f - 1, int(round(t * fps)))) for t in sample_ts[:8]]
 
-    env = run_env()
     check_dir = proj / "check"
     check_dir.mkdir(parents=True, exist_ok=True)
     is_vert = int(ep.get("height", 1080)) > int(ep.get("width", 1920))
@@ -828,23 +869,29 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
 
     for idx, fr in enumerate(frames):
         still_p = check_dir / f"qa_{idx:02d}_f{fr}.png"
-        video=proj/ep.get("output_mp4",f"out/{ep['id']}.mp4")
-        if ep.get('_decoded') and video.is_file():
-            subprocess.run([env.get("FFMPEG","ffmpeg"),"-v","error","-ss",str(fr/fps),"-i",str(video),"-frames:v","1","-y",str(still_p)],env=env,check=True)
+        if decoded:
+            png = subprocess.check_output([
+                ff, "-nostdin", "-v", "error", "-ss", str(fr / fps), "-i", str(video),
+                "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-",
+            ])
+            if not png:
+                raise ValueError(f"Missing QA frame {fr} in {video}")
+            # Do not read a previous run's PNG if extraction yielded nothing.
+            still_p.write_bytes(png)
         else:
             subprocess.run(
                 [
-                    str(NODES / ".bin/remotion"),
+                    str(remotion_cli(proj)),
                     "still",
                     ep.get("entry", "src/index.ts"),
                     ep["composition"],
                     str(still_p),
                     f"--frame={fr}",
                     "--gl=swangle",
+                    *browser_options(),
                     "--log=error",
                 ],
                 cwd=str(proj),
-                env=env,
                 check=True,
             )
         im = Image.open(still_p).resize((tw, th), Image.Resampling.LANCZOS)
@@ -858,16 +905,18 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
 
 def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = False) -> dict[str, Any]:
     ep = load_episode(proj)
-    ensure_node_modules(proj)
     src_sha = _src_tree_sha(proj)
     out_mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
-    out_sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
+    sheet_name = "frames_sheet" if frames_only else "final_sheet"
+    out_sheet = proj / "check" / f"{sheet_name}_{ep['id']}.jpg"
 
     prev = load_state(proj).get("stages", {}).get("render", {})
-    if not frames_only and not force and prev.get("src_sha") == src_sha and out_mp4.is_file() and out_sheet.is_file():
+    if (not frames_only and not force and _current_render(prev, src_sha, out_mp4)
+            and out_sheet.is_file() and prev.get("sheet_sha") == sha256_file(out_sheet)):
         return {"stage": "render", "status": "cached", "mp4": str(out_mp4), "sheet": str(out_sheet)}
 
     _require_render_host()
+    cli = remotion_cli(proj)
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     if not frames_only:
         dynamic=camera_enabled(ep) and (proj/'src/timeline.json').is_file()
@@ -876,16 +925,16 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
         with log_path.open("w", encoding="utf-8") as lf:
             subprocess.run(
                 [
-                    str(NODES / ".bin/remotion"),
+                    str(cli),
                     "render",
                     ep.get("entry", "src/index.ts"),
                     ep["composition"],
                     str(master),
                     "--gl=swangle",
+                    *browser_options(),
                     "--concurrency=2",
                 ],
                 cwd=str(proj),
-                env=run_env(),
                 stdout=lf,
                 stderr=subprocess.STDOUT,
                 check=True,
@@ -896,17 +945,20 @@ def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = Fals
             render(master,out_mp4,proj/'src/timeline.json',proj/'audio/char_stamps.json',
                    proj/ep['camera_sheet'] if ep.get('camera_sheet') else None,
                    proj/ep['camera_shots'] if ep.get('camera_shots') else None)
-    frames = _make_contact_sheet(proj, dict(ep,_decoded=not frames_only and dynamic), out_sheet)
+    frames = _make_contact_sheet(proj, dict(ep, _decoded=not frames_only), out_sheet)
+    if src_sha != _src_tree_sha(proj):
+        raise RuntimeError("Render inputs changed during the run. Run render again.")
     rec = {
         "status": "done",
         "frames_only": frames_only,
         "src_sha": src_sha,
-        "mp4": str(out_mp4) if out_mp4.is_file() else None,
-        "mp4_sha": sha256_file(out_mp4) if out_mp4.is_file() else None,
+        "mp4": str(out_mp4) if not frames_only else None,
+        "mp4_sha": sha256_file(out_mp4) if not frames_only else None,
         "sheet": str(out_sheet),
+        "sheet_sha": sha256_file(out_sheet),
         "qa_frames": frames,
     }
-    save_stage(proj, "render", rec)
+    save_stage(proj, "render_frames" if frames_only else "render", rec)
     if not frames_only and out_mp4.is_file():
         preset = (ep.get("style") or {}).get("preset")
         if preset in SP.STYLE_PACKS:
@@ -939,7 +991,7 @@ def cmd_audit(proj: pathlib.Path, strict: bool = False, skip_asr: bool = True,
     small = _preview_path(proj, ep, out_mp4, preview)
     profile = ep.get("audit_profile", "a_line_16x9")
     cmd = [
-        str(VENV_PY) if VENV_PY.is_file() else sys.executable,
+        sys.executable,
         str(HERE / "audit_v3.py"),
         str(out_mp4),
         "--profile",
@@ -963,7 +1015,7 @@ def cmd_audit(proj: pathlib.Path, strict: bool = False, skip_asr: bool = True,
     out_json.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=out_json.parent) as temp:
         fresh = pathlib.Path(temp) / out_json.name
-        cp = subprocess.run(cmd + ["--out", str(fresh)], env=run_env(), capture_output=True, text=True)
+        cp = subprocess.run(cmd + ["--out", str(fresh)], capture_output=True, text=True)
         rep = read_json(fresh) if fresh.is_file() else {}
         if not rep:
             rep = {"error": cp.stderr or "audit returned no report"}
@@ -1015,7 +1067,7 @@ def _render_html_jpg(html: str, width: int, height: int, out_jpg: pathlib.Path) 
                 "--force-device-scale-factor=1",
                 "--hide-scrollbars",
                 f"--screenshot={png_p}",
-                f"file://{html_p}",
+                html_p.resolve().as_uri(),
             ],
             check=True,
             stdout=subprocess.DEVNULL,
@@ -1205,16 +1257,20 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
     if tts_needed and st.get("tts", {}).get("status") != "done":
         missing = [c["id"] for c in ep["tts"]["chunks"] if not (proj / "audio/chunks" / f"{c['id']}.wav").is_file()]
         if missing:
-            summary["next"] = {"stage": "tts", "cmd": f"studio.py {proj} tts", "missing_chunks": missing}
+            summary["next"] = {"stage": "tts", "cmd": f'studio.py "{proj}" tts', "missing_chunks": missing}
             return summary
     if tts_needed and not (proj / "src/timeline.json").is_file():
-        summary["next"] = {"stage": "audio", "cmd": f"studio.py {proj} audio"}
+        summary["next"] = {"stage": "audio", "cmd": f'studio.py "{proj}" audio'}
         return summary
-    if not out_mp4.is_file():
+    render = st.get("render", {})
+    stale = bool(render.get("src_sha") and not _current_render(render, _src_tree_sha(proj), out_mp4))
+    if stale:
+        summary["stages"]["render"] = "stale"
+    if stale or not out_mp4.is_file():
         if _cloud_workspace():
             summary["next"] = {"stage": "render", "host": "render-host", "note": "在 Windows 项目副本执行渲染"}
         else:
-            summary["next"] = {"stage": "render", "cmd": f"studio.py {proj} render"}
+            summary["next"] = {"stage": "render", "cmd": f'studio.py "{proj}" render'}
         return summary
     last = st.get("audit", {})
     small = _preview_path(proj, ep, out_mp4)
@@ -1234,9 +1290,9 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
         if _cloud_workspace():
             summary["next"] = {"stage": "cover", "host": "render-host", "note": "在 Windows 项目副本生成封面"}
         else:
-            summary["next"] = {"stage": "cover", "cmd": f"studio.py {proj} cover"}
+            summary["next"] = {"stage": "cover", "cmd": f'studio.py "{proj}" cover'}
         return summary
-    summary["next"] = {"stage": "publish_draft", "cmd": f"publish_waymark.py {proj} --platform bilibili --dry-run"}
+    summary["next"] = {"stage": "publish_draft", "cmd": f'publish_waymark.py "{proj}" --platform bilibili --dry-run'}
     return summary
 
 
@@ -1325,7 +1381,10 @@ def main() -> None:
     elif args.cmd == "audio":
         res = cmd_audio(proj, force=args.force)
     elif args.cmd == "render":
-        res = cmd_render(proj, frames_only=args.frames_only, force=args.force)
+        try:
+            res = cmd_render(proj, frames_only=args.frames_only, force=args.force)
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+            ap.error(str(exc))
     elif args.cmd == "audit":
         res = cmd_audit(proj, strict=args.strict, skip_asr=not args.with_asr, preview=args.preview)
     elif args.cmd == "cover":

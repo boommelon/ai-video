@@ -1,4 +1,6 @@
-import hashlib,json,shutil,subprocess,sys
+import json,os,shutil,subprocess,sys
+import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import workflow as w
@@ -7,9 +9,161 @@ def runcli(r,*args,ok=True):
     result=subprocess.run([sys.executable,str(base/"workflow.py"),str(r),*args],capture_output=True,text=True,encoding="utf-8",timeout=470)
     assert (result.returncode==0) is ok,(args,result.returncode,result.stderr)
     return json.loads(result.stdout) if ok else result.stderr
+
+
+class ResumeTests(unittest.TestCase):
+    """Exercise real files, CLI status and review. Stub the media subprocesses only."""
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        run = self.run_dir = Path(temp.name)/"中文 trial"
+        w.brief_init(run, "TEST", "curiosity")
+        w.propose(run, w.read(base/"fixtures/choices.json"))
+        w.choose(run, "paper-bird-plan", "owner")  # Temporary synthetic owner, never a real project
+        doc = w.read(base.parent/"cases/paper-bird-plan.json")
+        (run/"src").mkdir()
+        for beat, name in zip(doc["beats"], ("opening", "pressure", "release")):
+            beat["shot_id"] = name
+            shutil.copyfile(base/"fixtures"/f"{name}.tsx", run/"src"/f"{name}.tsx")
+        w.plan(run, doc)
+        nodes, media = run/"node_modules", run/"bin"
+        (nodes/".bin").mkdir(parents=True)
+        media.mkdir()
+        self.enterContext(patch.multiple(w, NODES=nodes, command=self.command))
+        self.enterContext(patch.dict(os.environ, FFMPEG=str(media/"ffmpeg"), FFPROBE=str(media/"ffprobe")))
+        for tool in (w.remotion_tool(), media/"ffmpeg", media/"ffprobe"):
+            tool.touch()
+            tool.chmod(0o700)
+        self.calls = []
+        self.interrupt = None
+
+    def command(self, args, cwd):
+        if args[0].name == "ffprobe":
+            # Bytes stand in for video, even when different revisions render identically.
+            frames = {"opening":60, "pressure":90, "release":90, "draft":240}
+            return json.dumps({"streams":[{"codec_type":"video", "codec_name":"h264", "width":540,
+                "height":960, "r_frame_rate":"30/1", "nb_read_frames":frames[args[-1].read_text()]}]})
+        if args[0] == w.remotion_tool():
+            name, out = args[2].stem, args[4]
+        else:
+            name, out = "draft", args[-1]
+            manifest = args[args.index("-i")+1].read_text(encoding="utf-8")
+            self.assertIn("中文 trial", manifest)
+            self.assertLess(manifest.index("opening"), manifest.index("pressure"))
+            self.assertLess(manifest.index("pressure"), manifest.index("release"))
+        self.calls.append(name)
+        out.write_text(name)
+        if name == self.interrupt:
+            raise ValueError("interrupted")
+
+    def test_missing_tool_and_explicit_paths(self):
+        self.assertTrue(w.probe_tools())
+        self.assertEqual(w.media_tool("ffprobe"), (self.run_dir/"bin/ffprobe").resolve())
+        missing = self.run_dir/"bin/no-ffprobe"
+        with patch.dict(os.environ, FFPROBE=str(missing)):
+            self.assertEqual(w.next_step(self.run_dir)["missing_tools"], [str(missing.resolve())])
+            with self.assertRaisesRegex(ValueError, "no-ffprobe"):
+                w.render(self.run_dir, None)
+        self.assertEqual(self.calls, [])
+
+    def test_umbrella_example_from_another_directory(self):
+        sample = self.run_dir/"示例 run"
+        args = [sys.executable, "-X", "utf8", base/"umbrella-transfer/prepare.py", sample]
+        result = subprocess.run(args, cwd=self.run_dir, capture_output=True, check=True)
+        status = json.loads(result.stdout)
+        self.assertEqual(status["render_shots"], ["peek", "notice", "share"])
+        self.assertFalse(status["missing_sources"])
+        self.assertEqual(w.read(sample/"selected.json")["by"], "engineering-fixture")
+        self.assertNotEqual(subprocess.run(args, cwd=self.run_dir, capture_output=True).returncode, 0)
+
+    def test_preflight_and_resume(self):
+        run = self.run_dir
+        (run/"src/release.tsx").write_bytes(b"")
+        self.assertEqual(runcli(run, "next")["missing_sources"], ["release"])
+        with self.assertRaisesRegex(ValueError, "release"):
+            w.render(run, None)
+        self.assertEqual(self.calls, [])
+        shutil.copyfile(base/"fixtures/release.tsx", run/"src/release.tsx")
+
+        self.interrupt = "pressure"
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            w.render(run, None)
+        self.assertEqual(runcli(run, "next")["reuse_shots"], ["opening"])
+        self.assertFalse((run/"preview.json").exists())
+        self.interrupt = "draft"
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            w.render(run, None)
+        self.assertEqual(self.calls, ["opening", "pressure", "pressure", "release", "draft"])
+        self.assertEqual(runcli(run, "next")["render_shots"], [])
+        self.interrupt = None
+        w.remotion_tool().unlink()
+        self.assertEqual(w.render(run, None)["rendered"], [])
+        self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+
+    def test_stale_preview_and_review(self):
+        run = self.run_dir
+        old = w.render(run, None)
+        result = runcli(run, "review", "pass", "--reviewer", "owner", "--sha", old["sha256"],
+                        "--note", "TEST only, synthetic owner")
+        self.assertEqual(result["stage"], "READY_FOR_ART_AND_FULL_PLAN")
+        for path, todo in ((old["file"], []), (old["shots"]["release"]["file"], ["release"]),
+                           ("src/release.tsx", ["release"])):
+            with self.subTest(path=path):
+                target = run/path
+                original = target.read_bytes()
+                target.write_bytes(b"changed")
+                self.assertEqual(runcli(run, "next")["render_shots"], todo)
+                with self.assertRaisesRegex(ValueError, "当前播放文件"):
+                    w.review(run, "pass", "owner", old["sha256"], "TEST")
+                target.write_bytes(original)
+        # A change during assembly cannot publish a preview of the wrong input.
+        entry = run/"src/opening.tsx"
+        original = entry.read_bytes()
+        def edit_during_assembly(args, cwd):
+            result = self.command(args, cwd)
+            if args[0].name == "ffmpeg":
+                entry.write_bytes(b"changed during assembly")
+            return result
+        with patch.object(w, "command", edit_during_assembly), self.assertRaisesRegex(ValueError, "合片中"):
+            w.render(run, None)
+        self.assertEqual(w.read(run/"preview.json"), old)
+        self.assertEqual(w.next_step(run)["render_shots"], ["opening"])
+        entry.write_bytes(original)
+
+        w.revise(run, "pressure", w.read(base/"fixtures/repair.json"), "TEST")
+        with self.assertRaisesRegex(ValueError, "pressure"):
+            w.render(run, "opening")
+        self.interrupt = "draft"
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            w.render(run, "pressure")
+        self.assertEqual(w.read(run/"preview.json"), old)
+        self.interrupt = None
+        new = w.render(run, None)
+        self.assertEqual(new["sha256"], old["sha256"])
+        self.assertEqual(new["changed"], ["pressure"])
+        self.assertEqual(new["rendered"], [])
+        self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+
+    def test_legacy_cache_requires_reassembly_and_fresh_review(self):
+        run = self.run_dir
+        rec = w.render(run, None)
+        for name in rec["shots"]:
+            (run/"shots"/f"{name}.json").unlink()
+        rec.pop("inputs_sha256")
+        w.save(run/"preview.json", rec)
+        w.save(run/"review.json", {"decision":"pass", "preview_sha256":rec["sha256"], "reviewer":"owner"})
+        self.assertEqual(w.next_step(run)["render_shots"], [])
+        self.assertEqual(w.render(run, None)["rendered"], [])
+        self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+
+
 def main():
     import argparse
     p=argparse.ArgumentParser();p.add_argument("--keep",type=Path);p.add_argument("--full",action="store_true");a=p.parse_args()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(ResumeTests)
+    if not unittest.TextTestRunner().run(suite).wasSuccessful():
+        raise SystemExit(1)
     with TemporaryDirectory() as tmp:
         run=a.keep.resolve() if a.keep else Path(tmp)/"trial"
         fix=base/"fixtures"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Project-local B-line state machine. Research and authoring are executed by the hosting agent."""
-import argparse, hashlib, json, math, re, subprocess, sys, tempfile
+import argparse, json, math, os, platform, shutil, subprocess, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -8,10 +8,11 @@ from urllib.parse import urlsplit
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[2]
 NODES = PROJECT / "_lib/node_modules"
-BIN = NODES / "@remotion/compositor-linux-x64-gnu"
 STORY = BASE.parent
 sys.path.insert(0, str(STORY))
 from story_gate import audit as story_audit
+sys.path.insert(0, str(PROJECT / "_lib"))
+from vibe_preview import digest, encoded, inspect_run, read, slug
 
 def now():
     return datetime.now(timezone.utc)
@@ -19,17 +20,6 @@ def require(ok, msg):
     if not ok: raise ValueError(msg)
 def string(value):
     return isinstance(value, str) and bool(value.strip())
-def slug(s):
-    return isinstance(s,str) and bool(re.fullmatch(r"[a-z][a-z0-9-]{0,63}",s))
-def read(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
-def encoded(value):
-    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2)+"\n").encode()
-def digest(path):
-    with path.open("rb") as f:
-        hasher=hashlib.sha256()
-        for data in iter(lambda:f.read(1048576),b""): hasher.update(data)
-    return hasher.hexdigest()
 def save(path, data):
     path.parent.mkdir(exist_ok=True,parents=True)
     with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
@@ -57,22 +47,35 @@ def next_step(run):
       ("choices.json","RESEARCH_AND_PROPOSE","从已查的来源或生活观察提炼 2–3 张可区分的选题卡；不编热度。用 propose 提交。"),
       ("selected.json","OWNER_PICK","给所有者展示卡片，只在真实选择后用 choose。"),
       ("storyboard.json","PLAN","给选定主题写三拍和一个可观察反转，提交 plan；第一版不调美术。"),
-      ("preview.json","RENDER_HOOK","按 storyboard 给每镜写可运行、有动作的代码；输出三镜无字无声测试片。"),
-      ("review.json","REVIEW","让未被告知主题的人复述动作因果与落点，或让所有者审这版；记录真实反馈，不自签。")]
+    ]
     if b["mode"]=="trend" and not (run/"radar.json").exists():
         roles[0]=(*roles[0][:2],"可用 radar --seasons 获取公开榜和同期线索，另核事实后 propose。")
     for file,stage,hint in roles:
-        if file=="review.json" and (run/"preview.json").exists() and (run/"storyboard.json").exists() and read(run/"preview.json")["revision"]!=read(run/"storyboard.json")["revision"]:
-            return {"stage":"RENDER_REVISED_SHOT","next":"分镜已更新；只渲受影响镜头，旧批准不会转移。"}
-        if not (run/file).exists():return {"stage":stage,"mode":b["mode"],"request":b["request"],"next":hint}
-    meta=read(run/"preview.json")
-    if meta["revision"]!=read(run/"storyboard.json")["revision"]:
-        return {"stage":"RENDER_REVISED_SHOT","next":"分镜已更新；只渲受影响镜头，旧批准不会转移。"}
-    rev=read(run/"review.json")
-    sha=meta["sha256"]
-    if rev["preview_sha256"]!=sha:return {"stage":"REVIEW","next":"新样片须重新复核；旧批准不转移。"}
-    if rev["decision"]!="pass":return {"stage":"REPAIR_SHOT","next":rev["note"],"shot":rev["shot"]}
-    return {"stage":"READY_FOR_ART_AND_FULL_PLAN","next":"沿用 Remotion 与 audit_v3 做美术和完整制作；不是发布授权。"}
+        if not (run/file).is_file():
+            return {"stage":stage,"mode":b["mode"],"request":b["request"],"next":hint}
+
+    state = inspect_run(run)
+    if not state.current:
+        stage = "RENDER_REVISED_SHOT" if (run/"preview.json").exists() else "RENDER_HOOK"
+        if state.missing:
+            hint = "补齐 src 中缺失、空文件或外链的独立镜头代码，再用 render。"
+        elif state.pending:
+            hint = "用 render 续做缺失或已变化的镜头，已验证的镜头会复用。"
+        else:
+            hint = "预览缺失、已变更或需更新记录。用 render 从已验证的镜头重新合片。"
+        return {"stage":stage, "mode":b["mode"], "request":b["request"], "next":hint,
+                "missing_sources":state.missing, "render_shots":state.pending,
+                "reuse_shots":list(state.cached), "missing_tools":missing_tools(bool(state.pending))}
+
+    rev = read(run/"review.json") if (run/"review.json").is_file() else {}
+    if state.approved(rev):
+        return {"stage":"READY_FOR_ART_AND_FULL_PLAN","next":"沿用 Remotion 与 audit_v3 做美术和完整制作；不是发布授权。"}
+    if state.reviewed(rev) and rev.get("decision") == "revise":
+        return {"stage":"REPAIR_SHOT","next":rev["note"],"shot":rev["shot"]}
+    return {"stage":"REVIEW", "mode":b["mode"], "request":b["request"],
+            "file":state.previous["file"], "sha256":state.previous["sha256"],
+            "next":"请所有者审当前版本，记录真实反馈。旧版批准不会转移。"}
+
 def trend_modules():
     lib = str(PROJECT / "_lib")
     if lib not in sys.path:
@@ -164,71 +167,125 @@ def command(args, cwd, timeout=220):
     if cp.returncode: raise ValueError(cp.stdout[-3500:])
     return cp.stdout
 def probe(run,p):
-    j=json.loads(command([BIN/"ffprobe","-v","error","-count_frames","-show_streams","-of","json",p],run))
+    j=json.loads(command([media_tool("ffprobe"),"-v","error","-count_frames","-show_streams","-of","json",p],run))
     st=j.get("streams",[])
     require(len(st)==1 and st[0].get("codec_type")=="video" and st[0].get("codec_name")=="h264","粗片必须是单路 H.264 无声视频")
     v=st[0]
     require((v.get("width"),v.get("height"),v.get("r_frame_rate"))==(540,960,"30/1"),"粗片格式必须为 540x960、30fps")
     return int(v["nb_read_frames"])
-def render(run, one):
-    doc=read(run/"storyboard.json")
-    require(probe_tools(),"缺少现有云机 Remotion 或媒体工具")
-    beats=doc["beats"]
-    require(one is None or one in [b["shot_id"] for b in beats],"未知镜头")
-    review_dir=run/"shots"
-    review_dir.mkdir(exist_ok=True)
-    src=run/"src"
-    require(src.is_dir() and not src.is_symlink(),"将审过的本地代码放入项目 src，不能是外链")
-    node_link=run/"node_modules"
-    if not node_link.exists():node_link.symlink_to(NODES,target_is_directory=True)
-    require(node_link.is_dir() and node_link.resolve()==NODES.resolve(),"仅允许使用项目原有依赖")
-    prev=(read(run/"preview.json") if (run/"preview.json").exists() else {})
-    previous_map=prev.get("shots",{})
-    shots={}; outdir=run/"renders";outdir.mkdir(exist_ok=True)
-    frame_sum=0
-    for b in beats:
-        name=b["shot_id"]; n=round((b["end_s"]-b["start_s"])*30);frame_sum+=n
-        entry=src/(name+".tsx")
-        require(entry.is_file() and not entry.is_symlink(),"需要已审核的独立镜头代码："+name)
-        prev_item=previous_map.get(name,{})
-        source_sha=digest(entry)
-        contract_sha=hashlib.sha256(encoded(b)).hexdigest()
-        cached=(run/prev_item["file"]) if prev_item else None
-        valid=bool(cached and cached.is_file() and prev_item["contract"]==contract_sha and prev_item["source"]==source_sha and prev_item["sha256"]==digest(cached))
-        if one and name!=one:
-            require(valid,"其它镜头没有可信缓存或已改动："+name)
-            shots[name]=prev_item
-        elif valid and one is None:
-            shots[name]=prev_item
-        else:
-            outfile=review_dir/f"{name}-{source_sha[:10]}-{contract_sha[:10]}.mp4"
-            with tempfile.TemporaryDirectory(dir=review_dir,prefix=".render-") as tmp:
-                fresh=Path(tmp)/"shot.mp4"
-                command([NODES/".bin/remotion","render",entry,"Draft",fresh,"--codec=h264","--muted","--gl=swangle","--concurrency=2","--log=error"],run)
-                require(probe(run,fresh)==n,f"{name} 帧数不符合冻结镜头表 ({n})")
-                fresh.replace(outfile)
-            shots[name]={"source":source_sha,"contract":contract_sha,"file":outfile.relative_to(run).as_posix(),"sha256":digest(outfile),"frames":n}
-    with tempfile.TemporaryDirectory(dir=outdir,prefix=".assemble-") as tmp:
-        temp=Path(tmp); manifest=temp/"concat.txt"; preview=temp/"draft.mp4"
-        manifest.write_text("".join("file '"+str((run/v["file"]).resolve()).replace("'","'\\''")+"'\n" for v in shots.values()))
-        command([BIN/"ffmpeg","-nostdin","-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",manifest,"-map","0:v:0","-c","copy","-movflags","+faststart",preview],run)
-        require(probe(run,preview)==frame_sum,"合片帧数不符")
-        sha=digest(preview);final=outdir/f"draft-r{doc['revision']}-{sha[:12]}.mp4";preview.replace(final)
-    rec={"file":final.relative_to(run).as_posix(),"sha256":sha,"frames":frame_sum,"revision":doc["revision"],"shots":shots,"changed":[n for n in shots if shots[n]!=previous_map.get(n)]}
-    save(run/"preview.json",rec)
-    return rec
+
+
+def render_shot(run, shot):
+    entry = run/"src"/f"{shot.name}.tsx"
+    with tempfile.TemporaryDirectory(dir=run/"shots", prefix=".render-") as tmp:
+        fresh = Path(tmp)/"shot.mp4"
+        cmd = [remotion_tool(), "render", entry, "Draft", fresh, "--codec=h264",
+               "--muted", "--gl=swangle", "--concurrency=2", "--log=error"]
+        if os.getenv("CHROME_PATH"):
+            cmd.append("--browser-executable=" + os.environ["CHROME_PATH"])
+        command(cmd, run)
+        require(probe(run, fresh) == shot.frames, f"{shot.name} 帧数不符合冻结镜头表 ({shot.frames})")
+        require(digest(entry) == shot.source, f"{shot.name} 渲染中源码发生变化，请重新 render")
+        sha = digest(fresh)
+        outfile = run/"shots"/f"{shot.name}-{sha[:16]}.mp4"
+        fresh.replace(outfile)
+    item = {"source":shot.source, "contract":shot.contract, "file":outfile.relative_to(run).as_posix(),
+            "sha256":sha, "frames":shot.frames}
+    save(run/"shots"/f"{shot.name}.json", item)
+    return item
+
+
+def remotion_tool():
+    return NODES/".bin"/("remotion.cmd" if os.name == "nt" else "remotion")
+
+
+def media_tool(name):
+    """Prefer an explicit local binary, then the platform package, then PATH."""
+    override = os.environ.get(name.upper())
+    if override:
+        return Path(shutil.which(override) or override).expanduser().resolve()
+    machine = platform.machine().lower()
+    arch = {"x86_64":"x64", "amd64":"x64", "aarch64":"arm64"}.get(machine, machine)
+    binary = name + (".exe" if os.name == "nt" else "")
+    package = f"compositor-{sys.platform}-{arch}"
+    if sys.platform == "linux":
+        package += "-musl" if platform.libc_ver()[0] == "musl" else "-gnu"
+    elif sys.platform == "win32":
+        package += "-msvc"
+    bundled = NODES/"@remotion"/package/binary
+    if bundled.is_file():
+        return bundled
+    found = shutil.which(name)
+    return Path(found).resolve() if found else None
+
+
+def missing_tools(render_shots=True):
+    tools = {name:media_tool(name) for name in ("ffmpeg", "ffprobe")}
+    if render_shots:
+        tools["remotion"] = remotion_tool()
+    return [str(path) if path else f"{name} ({name.upper()})" for name, path in tools.items()
+            if not path or not path.is_file() or not os.access(path, os.X_OK)]
+
+
 def probe_tools():
-    return all(p.is_file() for p in (BIN/"ffmpeg",BIN/"ffprobe",NODES/".bin/remotion"))
+    return not missing_tools()
+
+
+def render(run, one):
+    state = inspect_run(run)
+    require(one is None or one in state.shots, "未知镜头")
+    require(not state.missing, "需要已审核的独立镜头代码：" + "、".join(state.missing))
+    if one:
+        others = [name for name in state.pending if name != one]
+        require(not others, "其它镜头没有可信缓存或已改动：" + "、".join(others) + "；请用 render")
+    todo = [one] if one else state.pending
+    missing = missing_tools(bool(todo))
+    require(not missing, "缺少渲染工具：" + "、".join(missing))
+    if todo:
+        node_link = run/"node_modules"
+        if not node_link.exists():
+            node_link.symlink_to(NODES, target_is_directory=True)
+        require(node_link.is_dir() and node_link.resolve()==NODES.resolve(), "仅允许使用项目原有依赖")
+
+    outdir = run/"renders"
+    for directory in (run/"shots", outdir):
+        require(not directory.is_symlink(), f"{directory.name} 不能是外链")
+        directory.mkdir(exist_ok=True)
+    shots = {}
+    for name, shot in state.shots.items():
+        shots[name] = render_shot(run, shot) if name in todo else state.cached[name]
+
+    with tempfile.TemporaryDirectory(dir=outdir, prefix=".assemble-") as tmp:
+        manifest = Path(tmp)/"concat.txt"
+        preview = Path(tmp)/"draft.mp4"
+        paths = [(run/item["file"]).resolve().as_posix() for item in shots.values()]
+        manifest.write_text("".join("file '" + p.replace("'", "'\\''") + "'\n" for p in paths), encoding="utf-8")
+        command([media_tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "concat",
+                 "-safe", "0", "-i", manifest, "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart", preview], run)
+        require(probe(run, preview)==state.frames, "合片帧数不符")
+        latest = inspect_run(run)
+        require(state.manifest(shots) == latest.manifest(latest.cached), "合片中分镜、源码或镜头发生变化，请重新 render")
+        sha = digest(preview)
+        final = outdir/f"draft-r{state.storyboard['revision']}-{sha[:12]}.mp4"
+        preview.replace(final)
+    prior = state.previous.get("shots")
+    prior = prior if isinstance(prior, dict) else {}
+    rec = {**state.manifest(shots), "file":final.relative_to(run).as_posix(), "sha256":sha,
+           "changed":[n for n in shots if shots[n] != prior.get(n)], "rendered":todo}
+    save(run/"preview.json", rec)
+    return rec
+
+
 def review(run, decision, reviewer, sha, note, shot=None):
-    p=read(run/"preview.json"); data=read(run/"storyboard.json")
-    require(p["revision"]==data["revision"] and sha==p["sha256"] and digest(run/p["file"])==sha,"反馈必须绑定当前播放文件及分镜版本")
+    state = inspect_run(run)
+    require(state.current and sha == state.previous["sha256"], "反馈必须绑定当前播放文件及分镜版本，请先用 next 核对")
     require(string(reviewer) and string(note),"必须记录真实审片者及反馈")
     require(reviewers_ok(reviewer,decision,run),"工程夹具或自动评审不能放行美术制作")
     if decision=="revise":
-        require(shot in [b["shot_id"] for b in data["beats"]],"退回必须定位一镜")
+        require(shot in state.shots,"退回必须定位一镜")
     dest=run/"review.json"
     if dest.is_file(): save(run/"history"/("review-"+now().strftime("%Y%m%dT%H%M%S%f")+".json"),read(dest))
-    save(dest,{"decision":decision,"reviewer":reviewer,"preview_sha256":sha,"note":note,"shot":shot,"at":now().isoformat()})
+    save(dest,{**state.review_key(),"decision":decision,"reviewer":reviewer,"note":note,"shot":shot,"at":now().isoformat()})
     return next_step(run)
 def reviewers_ok(who,decision,run):
     return decision=="revise" or (who == "owner" and read(run/"selected.json")["by"]=="owner")
@@ -263,7 +320,7 @@ def main():
             "review":lambda:review(run,a.decision,a.reviewer,a.sha,a.note,a.shot),
         }
         print(encoded(handlers[a.cmd]()).decode(),end="")
-    except (ValueError,FileNotFoundError,KeyError,TypeError,AttributeError,subprocess.TimeoutExpired) as e:
+    except (ValueError,OSError,KeyError,TypeError,AttributeError,subprocess.TimeoutExpired) as e:
         print(f"BLOCKED: {e}",file=sys.stderr)
         raise SystemExit(2)
 if __name__=="__main__":main()

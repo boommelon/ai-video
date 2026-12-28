@@ -61,10 +61,33 @@ def inspect_episode(ep,ledger,cases):
     return dict(experiment_review=preflight,ok=not issues,line=line,episode_sha256=sha,issues=issues,claims=claims,references=suggestions,approval=False,
         template=dict(episode_sha256=sha,**({'experiment':template()} if line=='A' else {}),**{k:None for k in fields},shots={str(i+1):dict(case_id=None,before=None,after=None,sound_cue=None,change_reason=None) for i in range(len(beats))},claims={c['id']:dict(value=c['value'],kind=None,source=None,scope=None,reviewer=None) for c in claims}))
 def check(proj):
-    proj=Path(proj);side=proj/'evidence_ledger.json'
-    with (LIB/'cases.tsv').open(encoding='utf-8-sig') as f:
-        import csv
-        cases={r['id']:r for r in csv.DictReader(f,delimiter='\t')}
-    return inspect_episode(json.loads((proj/'episode.json').read_text(encoding='utf-8-sig')),json.loads(side.read_text(encoding='utf-8-sig')) if side.exists() else {},cases)
-if __name__=='__main__':print(json.dumps(check(sys.argv[1]),ensure_ascii=False,indent=2))
+    """Prefer a project's own case library. Missing research must not imply approval."""
+    import csv
 
+    proj = Path(proj)
+    side = proj / "evidence_ledger.json"
+    catalog = proj / "cases.tsv"
+    if not catalog.is_file():
+        catalog = LIB / "cases.tsv"
+    cases = {}
+    issues = []
+    if catalog.is_file():
+        with catalog.open(encoding="utf-8-sig", newline="") as stream:
+            for i, row in enumerate(csv.DictReader(stream, delimiter="\t"), 2):
+                if not all((row.get(k) or "").strip() for k in ("id", "line", "action", "technique", "frames")):
+                    issues.append(f"cases.tsv 第 {i} 行缺必要字段")
+                elif row["id"] in cases:
+                    issues.append(f"cases.tsv 第 {i} 行 ID 重复")
+                else:
+                    cases[row["id"]] = row
+    else:
+        issues.append("缺少参考案例。在工程目录提供 cases.tsv，列为 id、line、action、technique、frames")
+    result = inspect_episode(json.loads((proj / "episode.json").read_text(encoding="utf-8-sig")),
+                             json.loads(side.read_text(encoding="utf-8-sig")) if side.exists() else {}, cases)
+    result["issues"][:0] = issues
+    result["ok"] = not result["issues"]
+    return result
+
+
+if __name__ == "__main__":
+    print(json.dumps(check(sys.argv[1]), ensure_ascii=False, indent=2))
