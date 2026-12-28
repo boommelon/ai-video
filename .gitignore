@@ -117,3 +117,6 @@ state.json
 /b-vibe/analytics/
 *.local
 /.tools/
+
+# Local production queue, handoffs and review history
+.production/
