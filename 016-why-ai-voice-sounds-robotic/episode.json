@@ -1,0 +1,675 @@
+{
+  "schema_version": 1,
+  "id": "016_why_ai_voice_sounds_robotic",
+  "line": "A",
+  "title": "音色已经以假乱真了，为什么 AI 配音一开口还是满屏机器味？",
+  "composition": "016WhyAiVoiceSoundsRobotic",
+  "entry": "src/index.ts",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "audit_profile": "a_line_16x9",
+  "output_mp4": "out/016_why_ai_voice_sounds_robotic.mp4",
+  "style": {
+    "preset": "infinite_whiteboard",
+    "name": "北欧极简声学消音室（自适应）",
+    "cluster_id": 16,
+    "stage_mode": "whiteboard",
+    "worldview": "暖象牙声学吸音板画布 (#F4F3EE) + 深石墨物理示波仪线条 (#16181D) + 仅 3 种因果语义色（机械红/呼吸青/气口琥珀）",
+    "layout_grammar": "单屏单物理主角 + 局部放大硬切 + 高反差静音消音室反转 + 极简无框高对比底部字幕",
+    "subtitle_mode": "minimal_ink",
+    "palette": {
+      "bg": "#F4F3EE",
+      "surface": "#E9E6DC",
+      "ink": "#16181D",
+      "accent": "#0D9488",
+      "accent2": "#DC2626"
+    },
+    "bgm_style": "whiteboard_acoustic",
+    "bpm": 96.0,
+    "cover_theme": "whiteboard",
+    "mode": "adaptive"
+  },
+  "design_system": {
+    "mode": "adaptive",
+    "topic_seed": "音色已经以假乱真了，为什么 AI 配音一开口还是满屏机器味？",
+    "line": "A",
+    "narrative_id": "veritasium_paradox",
+    "world_metaphor": "北欧极简声学消音室与机械示波仪工作台：用可见的物理节拍器、弹性流速尺、剪刀裁切气口与音高琴弦，把听觉里的机器味翻译成一眼看懂的力学状态变化",
+    "material_and_light": "哑光暖象牙吸音纸底色搭配细微物理刻度标尺，关键静音反转段瞬切深石墨暗室凸显琥珀气口光带，全程同一套弹簧物理阻尼",
+    "palette": {
+      "bg": "#F4F3EE",
+      "surface": "#E9E6DC",
+      "ink": "#16181D",
+      "muted": "#64748B",
+      "semantic_colors": {
+        "robot_red": "#DC2626",
+        "human_teal": "#0D9488",
+        "focus_amber": "#D97706"
+      }
+    },
+    "typography": {
+      "display": "'Noto Sans CJK SC', 'Liberation Sans', sans-serif",
+      "mono": "'Liberation Mono', 'Noto Sans Mono CJK SC', monospace",
+      "scale_ratio": 1.65
+    },
+    "motion_physics": {
+      "spring_damping": 18,
+      "spring_stiffness": 135,
+      "scene_crossfade_frames": 6,
+      "motion_rule": "Every visual motion encodes a real acoustic variable (rate, pause duration, pitch swing); zero idle decorative widgets."
+    },
+    "invariants": {
+      "max_focal_groups": 2,
+      "min_whitespace_ratio": 0.55,
+      "max_semantic_colors": 3,
+      "require_silence_beat": true,
+      "no_decorative_shell": true
+    },
+    "story_primitives": [
+      {
+        "beat_id": "S1",
+        "entity": "双轨声纹示波带与红色抓包放大镜",
+        "physical_action": "两条高度相似的声纹并行流动，1.3 秒处红色光学镜框猛然切入放大，撕开包络露出等距红色机械锯齿",
+        "audio_cue": "清脆快门切镜声"
+      },
+      {
+        "beat_id": "S2",
+        "entity": "调音台实体旋钮与12条顶流声学胶片带",
+        "physical_action": "音色与混响旋钮徒劳拧满100%却无法改变死板红波，随后12条真实创作者声学起伏带横推入画形成强烈对照",
+        "audio_cue": "旋钮棘轮声接轻快推镜头呼啸"
+      },
+      {
+        "beat_id": "S3",
+        "entity": "机械节拍器摆锤与弹性语速波形尺",
+        "physical_action": "左侧节拍器僵硬等距敲击锁死直线，右侧青绿弹性流速曲线在慢砸与快推之间拉开2.17倍振幅",
+        "audio_cue": "干脆机械节拍敲击声"
+      },
+      {
+        "beat_id": "S4",
+        "entity": "零间隙高速音节列车轨道",
+        "physical_action": "密不透风的红色音节块头尾相撞在水平轨道上狂飙呼啸，营造喘不过气的压迫感",
+        "audio_cue": "紧凑推进鼓点"
+      },
+      {
+        "beat_id": "S5",
+        "entity": "深石墨静音暗室琥珀气口与红色工业剪刀",
+        "physical_action": "台词落到什么也不说时画面瞬切深石墨暗室撑开0.8秒发光琥珀空白带，随后切回亮底被红色剪刀咔嚓剪平压缩",
+        "audio_cue": "0.82秒BGM抽空静音接清脆剪刀咔嚓声"
+      },
+      {
+        "beat_id": "S6",
+        "entity": "双根音高张力琴弦",
+        "physical_action": "红色琴弦被压平几乎纹丝不动，青绿琴弦随反问上扬弹起并在重音处深沉下压形成5半音弧线",
+        "audio_cue": "低音拨弦回响"
+      },
+      {
+        "beat_id": "S7",
+        "entity": "拆拍重塑双轨示波仪",
+        "physical_action": "回到开场同款示波仪，长段死板红波被切分为短拍，加速收紧、撑开琥珀气口、尾音降速沉落，由红转青绿活过来",
+        "audio_cue": "清亮完成叮音与温暖和弦收束"
+      }
+    ],
+    "audio_arc": {
+      "mood_progression": "好奇抓包 -> 紧凑铺垫 -> 0.8s 静音抽空反转 -> 物理机制剥离 -> 温暖松弛闭环",
+      "silence_beats": [
+        {
+          "after_chunk": "c04_roast",
+          "duration_s": 0.8,
+          "purpose": "实验打脸大反转前悬停蓄力"
+        },
+        {
+          "after_chunk": "c09_evidence_pause",
+          "duration_s": 0.82,
+          "purpose": "台词“什么也不说”同期真实0.8秒静音气口体验"
+        }
+      ],
+      "foley_cues": [
+        {
+          "seg": "s2_knob_trap",
+          "kind": "pop",
+          "purpose": "旋钮切换"
+        },
+        {
+          "seg": "s3_metronome",
+          "kind": "whoosh",
+          "purpose": "揭示机械节拍器根因"
+        },
+        {
+          "seg": "s5_breath_gap",
+          "kind": "whoosh",
+          "purpose": "切入暗室0.8秒呼吸气口"
+        },
+        {
+          "seg": "s6_pitch_wire",
+          "kind": "pop",
+          "purpose": "拨动音高琴弦"
+        },
+        {
+          "seg": "s7_live_rebuild",
+          "kind": "ping",
+          "purpose": "波形由红转青活过来闭环"
+        }
+      ]
+    }
+  },
+  "narrative": {
+    "template": "veritasium_paradox",
+    "name": "Veritasium 反直觉揭秘式",
+    "benchmark": "Veritasium / 3Blue1Brown / 毕导",
+    "target_dur_s": [
+      60,
+      85
+    ],
+    "target_rate_cps": 4.2,
+    "editing_targets": {
+      "first_cut_t_max": 2.0,
+      "v_max_static_run_max": 8.0,
+      "v_scene_diversity_min": 0.45,
+      "v_static_ratio_max": 0.4,
+      "cuts_per_min_min": 8.0
+    },
+    "beats": [
+      {
+        "id": "B1",
+        "role": "hook_paradox",
+        "label": "直觉陷阱 / 奇观先行",
+        "time_window_s": [
+          0,
+          9
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G1_first_cut_hook",
+          "G8_anti_static_floor"
+        ]
+      },
+      {
+        "id": "B2",
+        "role": "intuition_trap",
+        "label": "顺着直觉推演",
+        "time_window_s": [
+          9,
+          20
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G3_focus_cadence",
+          "G8_anti_static_floor"
+        ]
+      },
+      {
+        "id": "B3",
+        "role": "pivot_shatter",
+        "label": "实验当场打脸",
+        "time_window_s": [
+          20,
+          32
+        ],
+        "requires_pause_before": true,
+        "grammar": [
+          "G5_beat_drop_pause",
+          "G4_media_diversity"
+        ]
+      },
+      {
+        "id": "B4",
+        "role": "mechanism_reveal",
+        "label": "微观机制逐层剥开",
+        "time_window_s": [
+          32,
+          56
+        ],
+        "requires_pause_before": true,
+        "grammar": [
+          "G2_evidence_zoom",
+          "G7_word_locked_highlight"
+        ]
+      },
+      {
+        "id": "B5",
+        "role": "payoff_loop",
+        "label": "认知升级回扣陷阱",
+        "time_window_s": [
+          56,
+          68
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G9_visual_payoff_loop",
+          "G10_silent_cta_pill"
+        ]
+      }
+    ]
+  },
+  "tts": {
+    "instruct": "You are a helpful assistant. 干脆利落、带极客实战分享感与呼吸节奏的科技口播，咬字清晰自然，重点反转前微顿<|endofprompt|>",
+    "speed": 0.96,
+    "chunks": [
+      {
+        "id": "c01_hook",
+        "role": "hook_paradox",
+        "prosody": "hook_punch",
+        "text": "你肯定听过这种 AI 配音：音色像真人，听不到三秒却瞬间出戏。",
+        "gap_after": 0.25
+      },
+      {
+        "id": "c02_question",
+        "role": "hook_paradox",
+        "prosody": "question_lift",
+        "text": "连换气声都克隆了，为什么耳朵还是能一秒抓包？",
+        "gap_after": 0.72
+      },
+      {
+        "id": "c03_intuition",
+        "role": "intuition_trap",
+        "prosody": "buildup_fast",
+        "text": "多数人以为是音色不够像，于是拼命换声音、加混响。",
+        "gap_after": 0.14
+      },
+      {
+        "id": "c04_roast",
+        "role": "intuition_trap",
+        "prosody": "contrast_roast",
+        "text": "可我把十二位千万播博主的原声拆开一比，结果直接打脸。",
+        "gap_after": 0.8
+      },
+      {
+        "id": "c05_twist",
+        "role": "pivot_shatter",
+        "prosody": "twist_drop",
+        "text": "出卖你的根本不是音色，而是它像节拍器一样念成一条死直线。",
+        "gap_after": 0.42
+      },
+      {
+        "id": "c06_evidence_rate",
+        "role": "pivot_shatter",
+        "prosody": "evidence_crisp",
+        "text": "毕导讲科普时，快推铺垫和慢砸金句，语速能差出两倍多。",
+        "gap_after": 0.18
+      },
+      {
+        "id": "c07_train",
+        "role": "mechanism_reveal",
+        "prosody": "contrast_roast",
+        "text": "反观普通 AI，整段塞进去一路飙车，每分钟都在赶火车。",
+        "gap_after": 0.74
+      },
+      {
+        "id": "c08_breath_intro",
+        "role": "mechanism_reveal",
+        "prosody": "twist_drop",
+        "text": "更致命的开关，藏在你没注意过的空白里。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "c09_evidence_pause",
+        "role": "mechanism_reveal",
+        "prosody": "evidence_crisp",
+        "text": "影视飓风、小Lin说平均每十二秒就会空出大半秒，什么也不说。",
+        "gap_after": 0.84
+      },
+      {
+        "id": "c10_brain_catch",
+        "role": "mechanism_reveal",
+        "prosody": "buildup_fast",
+        "text": "就在这大半秒安静里，大脑刚好接住那个包袱。",
+        "gap_after": 0.14
+      },
+      {
+        "id": "c11_scissors",
+        "role": "mechanism_reveal",
+        "prosody": "contrast_roast",
+        "text": "但工具默认把长停顿一刀切平，呼吸剪没了，声音就成了念经。",
+        "gap_after": 0.72
+      },
+      {
+        "id": "c12_pitch",
+        "role": "mechanism_reveal",
+        "prosody": "evidence_crisp",
+        "text": "再加上音高被压扁，该抬不抬、该落不落，机器味立刻飘出来。",
+        "gap_after": 0.4
+      },
+      {
+        "id": "c13_rebuild",
+        "role": "payoff_loop",
+        "prosody": "twist_drop",
+        "text": "其实把长稿拆成短拍，铺垫加速、反转留白、金句降速，同一音色立马活了。",
+        "gap_after": 0.32
+      },
+      {
+        "id": "c14_payoff",
+        "role": "payoff_loop",
+        "prosody": "payoff_settle",
+        "text": "下次 AI 配音像真人却还是出戏，别折腾音色了，先听它有没有学会喘气。",
+        "gap_after": 0.45
+      }
+    ],
+    "enabled": false
+  },
+  "visual_beats": [
+    {
+      "cue_anchor": "你肯定刷到过这种 AI 配音：音色逼真到像真人站在耳边",
+      "hero_subject": "双轨并行声纹带",
+      "visual_verb": "两条高度重合的青绿与红灰声纹在声学画布上同步推进，标尺显示99%相似度",
+      "info_gain": "直观呈现音色频谱几乎无差别的视觉错觉"
+    },
+    {
+      "cue_anchor": "可听不到三秒，你还是瞬间出戏。明明连换气声都克隆出来了",
+      "hero_subject": "红色光学抓包放大镜",
+      "visual_verb": "第1.3秒红色矩形镜框猛然切入放大包络，撕开表层露出等距机械红齿",
+      "info_gain": "揭示耳朵抓包的不是频谱纹理而是等距节拍包络"
+    },
+    {
+      "cue_anchor": "大多数人觉得是音色还不够像，于是拼命换声音、调混响",
+      "hero_subject": "三枚实体金属调音旋钮",
+      "visual_verb": "音色克隆与混响旋钮顺时针拧满100%，下方波形却纹丝不动保持僵硬",
+      "info_gain": "用物理旋钮空转具象化盲目调参的徒劳感"
+    },
+    {
+      "cue_anchor": "可我把十二位千万播博主的原声，和普通 AI 配音拆开一比",
+      "hero_subject": "12条真实创作者声学起伏带",
+      "visual_verb": "毕导、小Lin说、影视飓风、差评君等真实高低起伏声带横向滑入压过死板红线",
+      "info_gain": "展示12位顶流实测语速与停顿分布反差证据"
+    },
+    {
+      "cue_anchor": "出卖你的根本不是音色，而是它像节拍器一样，把整段话念成了一条死直线",
+      "hero_subject": "机械节拍器摆锤",
+      "visual_verb": "左侧黑色金属摆锤按固定频率僵硬摆动，每敲一次在画布刻下等距红点连成水平死线",
+      "info_gain": "把匀速机械感具象为等距节拍点阵"
+    },
+    {
+      "cue_anchor": "真人说话从来不是匀速的。毕导讲科普时，快推铺垫和慢砸金句，语速能差出两倍多",
+      "hero_subject": "弹性语速流速波形尺",
+      "visual_verb": "青绿流速指针在3.2到6.8字每秒之间剧烈弹性摆动，标注2.17倍极差跨度",
+      "info_gain": "可视化展示实测2.17倍快慢语速张力"
+    },
+    {
+      "cue_anchor": "反观普通 AI 配音，一整段塞进去就一路飙车，每分钟都在赶火车",
+      "hero_subject": "零间隙红色音节高铁轨道",
+      "visual_verb": "密不透风的红色音节方块头尾紧贴在水平铁轨上高速呼啸掠过，流速锁死6.5红区",
+      "info_gain": "用零空隙列车拥堵视觉化听觉压迫感"
+    },
+    {
+      "cue_anchor": "更致命的开关，藏在你根本没注意过的空白里",
+      "hero_subject": "暗室聚光声波断口",
+      "visual_verb": "画布瞬切深石墨暗室，声波在中央猛然断开拉出一道静谧琥珀光带",
+      "info_gain": "通过明暗反转把听觉空白转化为画面主角"
+    },
+    {
+      "cue_anchor": "影视飓风、小Lin说这些爆款原声，平均每十二秒就会故意空出大半秒，什么也不说",
+      "hero_subject": "0.8秒琥珀色静音呼吸标尺",
+      "visual_verb": "深石墨暗室中时间游标安静滑过0.82秒发光空白槽，同期真实静音无旁白",
+      "info_gain": "音画100%同步让观众用耳朵和眼睛同时丈量0.8秒留白"
+    },
+    {
+      "cue_anchor": "就在这大半秒的安静里，观众的大脑刚好接住刚才那个包袱",
+      "hero_subject": "扩散涟漪与接球节点",
+      "visual_verb": "琥珀空白槽内生出一圈圈青绿涟漪轻柔点亮认知锚点",
+      "info_gain": "表现留白期间大脑消化信息的隐性过程"
+    },
+    {
+      "cue_anchor": "但很多工具默认把长停顿一刀切平，把呼吸全剪没了",
+      "hero_subject": "红色工业剪刀与压缩波段",
+      "visual_verb": "画面切回亮底，红色剪刀咔嚓闭合剪掉琥珀空白，左右波段猛烈撞击挤压发灰",
+      "info_gain": "直击AI配音后处理自动裁静音的隐形破坏"
+    },
+    {
+      "cue_anchor": "再加上音高被压扁，该抬调反问时不抬，该沉下来砸重点时不落",
+      "hero_subject": "双根音高张力琴弦",
+      "visual_verb": "上方红弦被铁夹压平仅2.1半音抖动，下方青绿弦被拨出5.1半音剧烈弧线",
+      "info_gain": "将抽象的抑扬顿挫可视化为可对比的半音弦弧"
+    },
+    {
+      "cue_anchor": "其实把长稿拆成十几句短拍，铺垫加速、反转留白、金句降速",
+      "hero_subject": "拆拍重塑双轨示波仪",
+      "visual_verb": "三道光刃切开长红波，前段收紧加速、中段撑开琥珀气口、尾段拉长沉落由红转青绿",
+      "info_gain": "直接演示三步微节奏重塑操作前后的波形形态巨变"
+    },
+    {
+      "cue_anchor": "下次听见 AI 配音音色像真人却还是让人出戏，别再折腾音色了，先听听它有没有学会喘气",
+      "hero_subject": "呼吸起伏青绿主声波闭环",
+      "visual_verb": "回到开场同构图示波台，已恢复呼吸起伏的青绿声波从容舒展，右下角亮起极简静默提示",
+      "info_gain": "首尾同构图呼应留下可迁移的听感诊断锚点"
+    }
+  ],
+  "audio": {
+    "bgm_style": "whiteboard_acoustic",
+    "bpm": 96.0,
+    "bgm_gain_db": -25.0,
+    "duck_depth": 0.72,
+    "lead_in_sec": 0.12,
+    "master_wav": "audio/mix_016_why_ai_voice_sounds_robotic.wav",
+    "public_wav": "public/mix_016_why_ai_voice_sounds_robotic.wav",
+    "pause_policy": {
+      "mode": "adaptive",
+      "min_gap": 0.04,
+      "long_gap_threshold": 0.55,
+      "long_gap_scale": 0.92,
+      "max_gap": 1.15
+    },
+    "cues": [
+      {
+        "match": "你肯定听过这种AI配音音色像真人听不到三秒却瞬间出戏",
+        "display": "你肯定听过这种 AI 配音：音色像真人，听不到三秒却瞬间出戏。",
+        "highlights": [
+          "音色像真人",
+          "瞬间出戏"
+        ]
+      },
+      {
+        "match": "连换气声都克隆了为什么耳朵还是能一秒抓包",
+        "display": "连换气声都克隆了，为什么耳朵还是能一秒抓包？",
+        "highlights": [
+          "换气声",
+          "一秒抓包"
+        ]
+      },
+      {
+        "match": "多数人以为是音色不够像于是拼命换声音加混响",
+        "display": "多数人以为是音色不够像，于是拼命换声音、加混响。",
+        "highlights": [
+          "换声音",
+          "加混响"
+        ]
+      },
+      {
+        "match": "可我把十二位千万播博主的原声拆开一比结果直接打脸",
+        "display": "可我把十二位千万播博主的原声拆开一比，结果直接打脸。",
+        "highlights": [
+          "十二位",
+          "直接打脸"
+        ]
+      },
+      {
+        "match": "出卖你的根本不是音色而是它像节拍器一样念成一条死直线",
+        "display": "出卖你的不是音色，而是它像节拍器一样念成一条死直线。",
+        "highlights": [
+          "不是音色",
+          "死直线"
+        ]
+      },
+      {
+        "match": "毕导讲科普时快推铺垫和慢砸金句语速能差出两倍多",
+        "display": "毕导讲科普时，快推铺垫和慢砸金句，语速能差出两倍多。",
+        "highlights": [
+          "快推铺垫",
+          "两倍多"
+        ]
+      },
+      {
+        "match": "反观普通AI整段塞进去一路飙车每分钟都在赶火车",
+        "display": "反观普通 AI，整段塞进去一路飙车，每分钟都在赶火车。",
+        "highlights": [
+          "一路飙车",
+          "赶火车"
+        ]
+      },
+      {
+        "match": "更致命的开关藏在你没注意过的空白里",
+        "display": "更致命的开关，藏在你没注意过的空白里。",
+        "highlights": [
+          "空白里"
+        ]
+      },
+      {
+        "match": "影视飓风小Lin说平均每十二秒就会空出大半秒什么也不说",
+        "display": "影视飓风、小Lin说平均每十二秒就会空出大半秒——什么也不说。",
+        "highlights": [
+          "每十二秒",
+          "大半秒"
+        ]
+      },
+      {
+        "match": "就在这大半秒安静里大脑刚好接住那个包袱",
+        "display": "就在这大半秒安静里，大脑刚好接住那个包袱。",
+        "highlights": [
+          "大脑刚好接住"
+        ]
+      },
+      {
+        "match": "但工具默认把长停顿一刀切平呼吸剪没了声音就成了念经",
+        "display": "但工具把长停顿一刀切平，呼吸剪没了，声音就成了念经。",
+        "highlights": [
+          "一刀切平",
+          "念经"
+        ]
+      },
+      {
+        "match": "再加上音高被压扁该抬不抬该落不落机器味立刻飘出来",
+        "display": "再加上音高被压扁，该抬不抬、该落不落，机器味立刻飘出来。",
+        "highlights": [
+          "音高被压扁",
+          "机器味"
+        ]
+      },
+      {
+        "match": "其实把长稿拆成短拍铺垫加速反转留白金句降速同一音色立马活了",
+        "display": "把长稿拆成短拍：铺垫加速、反转留白、金句降速，同一音色立马活了。",
+        "highlights": [
+          "拆成短拍",
+          "立马活了"
+        ]
+      },
+      {
+        "match": "下次AI配音像真人却还是出戏别折腾音色了先听它有没有学会喘气",
+        "display": "下次 AI 配音像真人却出戏，别折腾音色了，先听它有没有学会喘气。",
+        "highlights": [
+          "别折腾音色",
+          "学会喘气"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "id": "s1_hook_ear",
+        "fixed_t": 0.0,
+        "scene": "s1_hook_ear",
+        "label": "01 // 99%像真人却1秒抓包",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s2_knob_trap",
+        "anchor": "多数人以为是音色",
+        "fallback_t": 9.5,
+        "lead_s": 0.1,
+        "scene": "s2_knob_trap",
+        "label": "02 // 12位顶流原声对照",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s3_metronome",
+        "anchor": "出卖你的根本不是音色",
+        "fallback_t": 19.0,
+        "lead_s": 0.12,
+        "scene": "s3_metronome",
+        "label": "03 // 节拍器 vs 2.17倍语速",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s4_train_rush",
+        "anchor": "反观普通",
+        "fallback_t": 28.5,
+        "lead_s": 0.1,
+        "scene": "s4_train_rush",
+        "label": "04 // 匀速赶火车压迫感",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s5_breath_gap",
+        "anchor": "更致命的开关",
+        "fallback_t": 34.5,
+        "lead_s": 0.12,
+        "scene": "s5_breath_gap",
+        "label": "05 // 0.8秒呼吸气口与剪刀",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s6_pitch_wire",
+        "anchor": "再加上音高被压扁",
+        "fallback_t": 49.0,
+        "lead_s": 0.1,
+        "scene": "s6_pitch_wire",
+        "label": "06 // 5半音抑扬顿挫琴弦",
+        "transitionSec": 0.12
+      },
+      {
+        "id": "s7_live_rebuild",
+        "anchor": "其实把长稿拆成",
+        "fallback_t": 55.0,
+        "lead_s": 0.1,
+        "scene": "s7_live_rebuild",
+        "label": "07 // 拆拍重塑呼吸闭环",
+        "transitionSec": 0.12
+      }
+    ],
+    "beats": [],
+    "sfx": [
+      {
+        "seg": "s2_knob_trap",
+        "kind": "pop",
+        "gain": 0.55
+      },
+      {
+        "seg": "s3_metronome",
+        "kind": "whoosh",
+        "gain": 0.72
+      },
+      {
+        "seg": "s4_train_rush",
+        "kind": "pop",
+        "gain": 0.5
+      },
+      {
+        "seg": "s5_breath_gap",
+        "kind": "whoosh",
+        "gain": 0.75
+      },
+      {
+        "seg": "s6_pitch_wire",
+        "kind": "pop",
+        "gain": 0.55
+      },
+      {
+        "seg": "s7_live_rebuild",
+        "kind": "ping",
+        "gain": 0.65
+      }
+    ]
+  },
+  "cover": {
+    "theme": "whiteboard",
+    "badge": "声学实测 · 12 位千万播博主原声拆解",
+    "headline": "音色以假乱真，为何 AI 配音还是满屏机器味？",
+    "subline": "拆完 12 位顶流声纹，真相藏在 0.8 秒空白里",
+    "accent": "#0D9488",
+    "assets": [
+      "check/kf_01_hook.png",
+      "check/kf_05_breath.png"
+    ],
+    "platforms": [
+      "bilibili",
+      "xhs"
+    ]
+  }
+}

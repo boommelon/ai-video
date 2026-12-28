@@ -1,0 +1,60 @@
+{
+  "line": "B",
+  "audience": "第一次刷到的视频观众",
+  "blind_test": [],
+  "id": "b001-old-glass",
+  "evidence_kind": "retrospective; scored from delivered stills, not a watch test",
+  "theme": "一味控制会让关系受损，松手才有空间",
+  "opening_question": "为什么越怕失去，光碎得越快？",
+  "beats": [
+    {
+      "role": "hook",
+      "start_s": 0,
+      "end_s": 2,
+      "who": "琉璃球和冰蓝线",
+      "action": "画面显示球和线",
+      "visible_result": "玻璃呈切面状",
+      "continuity": "同一球体"
+    },
+    {
+      "role": "cause",
+      "start_s": 2,
+      "end_s": 5,
+      "who": "丝线和琉璃球",
+      "action": "增加缠绕数量",
+      "visible_result": "球上多了线",
+      "continuity": "同一球体"
+    },
+    {
+      "role": "payoff",
+      "start_s": 5,
+      "end_s": 8,
+      "who": "球体",
+      "action": "碎成片后变成一圈",
+      "visible_result": "露出内光",
+      "continuity": "同一组切片"
+    }
+  ],
+  "desk_review": {
+    "opening_legible": {
+      "yes": false,
+      "evidence": "交付帧中球可辨，但谁在施力未出现；用户反馈没看懂。"
+    },
+    "cause_in_frame": {
+      "yes": false,
+      "evidence": "缠绕更密不等于能看见张力；缺少勒入处响应。"
+    },
+    "action_before_payoff": {
+      "yes": false,
+      "evidence": "碎裂展示为一个状态，没有可观察的施力—变形顺序证据。"
+    },
+    "same_subject_across_cut": {
+      "yes": true,
+      "evidence": "各帧保留琉璃切面与暖色内核。"
+    },
+    "ending_choice_visible": {
+      "yes": false,
+      "evidence": "没有人或可归因的机构作出松手动作。"
+    }
+  }
+}

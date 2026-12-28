@@ -1,0 +1,17 @@
+{
+  "project_id":"explanation_studies_01",
+  "purpose":"八个并列的独立构图试验，主题为上游比出口快会怎样。时码用于选择预览样本，不代表剪成一条片。",
+  "aspect_ratio":"16:9",
+  "fps":30,
+  "audio_plan":{"source":"ACE_step existing c1","shift":3,"generation_duration_s":30,"cut_to_picture":true},
+  "shots":[
+    {"shot_id":"post","scene_id":"miniature","shot_size":"WS","duration_s":2.5,"subject_action":"包裹堆成斜坡，右下角只有一人盖戳，空传送带伸到画外。","video_model":"still_cutaway"},
+    {"shot_id":"type","scene_id":"verbs","shot_size":"CU","duration_s":2.0,"subject_action":"一堆催字一齐向前挤，一道窄缝每次只放走一个字。","video_model":"remotion_screen"},
+    {"shot_id":"lock","scene_id":"river","shot_size":"EWS","duration_s":3.5,"subject_action":"顺江看去，帆船塞满石拱上游，下游只余一帆。","video_model":"still_cutaway"},
+    {"shot_id":"receipt","scene_id":"ticket","shot_size":"ECU","duration_s":2.5,"subject_action":"小票印出接单、排队、出餐时间，笔圈出真正花时间的一行。","video_model":"remotion_screen"},
+    {"shot_id":"twins","scene_id":"experiment","shot_size":"TOP","duration_s":3.5,"subject_action":"两个水道同时放出等量小黄鸭，单口和三口放行，相同时间比较残留。","video_model":"remotion_screen"},
+    {"shot_id":"reaction","scene_id":"phones","shot_size":"MCU","duration_s":2.0,"subject_action":"接线员还没挂电话，身旁一长排电话又响了。","video_model":"still_cutaway"},
+    {"shot_id":"trace","scene_id":"queue","shot_size":"MS","duration_s":3.0,"subject_action":"每个一秒周期来四人，默认过一人，留下的人排成队，数字随队尾生长。","video_model":"remotion_screen"},
+    {"shot_id":"edit","scene_id":"rewrite","shot_size":"CU","duration_s":2.5,"subject_action":"画面上先写着再招一个接单员，删掉岗位，改成再招一个厨师。","video_model":"remotion_screen"}
+  ]
+}

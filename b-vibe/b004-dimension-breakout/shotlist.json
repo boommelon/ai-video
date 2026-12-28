@@ -1,0 +1,135 @@
+{
+  "schema_version": "1.0",
+  "project_id": "b004_dimension_breakout",
+  "title": "年底还在原地死磕的人，缺的不是努力，是往上看一眼",
+  "weapon": "knife_4_3d_physics_x_knife_5_ace_pro",
+  "aspect_ratio": "9:16",
+  "fps": 60,
+  "bpm": 128.0,
+  "master_vs_ad_decoupled": true,
+  "is_faceswap_template": false,
+  "audio_plan": {
+    "source": "ace_step_1_5_full_5hz_lm_1.7B",
+    "shift": 3.0,
+    "generation_duration_s": 30.0,
+    "cut_to_picture": true,
+    "bpm": 128,
+    "keyscale": "D minor",
+    "foley_layers": [
+      "brick_impact_pentatonic_bell",
+      "paddle_motor_servo_slide",
+      "glass_shatter_combo",
+      "sub_bass_vacuum_drop"
+    ]
+  },
+  "consistency_anchor": {
+    "subject_sheet": "3D obsidian-metallic arcade breakout arena with beveled brushed-gold frame, translucent glass bricks, glowing physics energy orb, and mechanical tracking paddle",
+    "style_bible": "CXY restraint palette: 90% deep matte obsidian & brushed dark tungsten metallic surfaces, 10% razor-sharp high-saturation crimson-orange (blind grind) -> electric cyan & 24K liquid gold (elevated foresight) HDR bloom accents; real 3D camera pitch/zoom transitions, zero abstract particle screensaver",
+    "character_locks": [
+      "Luminous physics energy orb (crimson-red in low-dimension grind -> blazing cyan-gold after perspective shift)",
+      "Brushed metallic mechanical paddle with servo thrusters and holographic landing reticle",
+      "Translucent 3D beveled glass bricks that fracture into physical shards on impact"
+    ]
+  },
+  "shots": [
+    {
+      "shot_id": "S01_low_dim_grind",
+      "t0": 0.0,
+      "t1": 2.8125,
+      "scene_id": "arena_low_angle_red",
+      "shot_size": "CU",
+      "scene_contrast": "Opening baseline: tight low-angle claustrophobic view inside the breakout maze; red orb slams repeatedly into stubborn bricks while paddle scrambles reactively",
+      "subject_action": "Crimson orb bounces fruitlessly at bottom wall, paddle jerks left-right chasing late, score stalls at 8.3 with spark bursts",
+      "keyframe_ref": "check/kf_s01.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s01",
+      "src_t0": 0.0,
+      "src_t1": 2.8125
+    },
+    {
+      "shot_id": "S02_overheat_miss",
+      "t0": 2.8125,
+      "t1": 5.625,
+      "scene_id": "arena_low_angle_red",
+      "shot_size": "ECU",
+      "scene_contrast": "Tighter frantic ECU on mechanical paddle overheating and missing an angled rebound; grind counter hits x1000 while score stays deadlocked at 8.3",
+      "subject_action": "Paddle thrusters flare red sparks trying to catch up, orb slips past corner edge, red warning flash locks score at 8.3",
+      "keyframe_ref": "check/kf_s02.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s02",
+      "src_t0": 2.8125,
+      "src_t1": 5.625
+    },
+    {
+      "shot_id": "S03_vacuum_ascension",
+      "t0": 5.625,
+      "t1": 6.5625,
+      "beat_accent": true,
+      "scene_id": "transition_ascend",
+      "shot_size": "MS",
+      "scene_contrast": "Audio vacuum drop (0.45s breath) + dramatic 3D camera crane-up pulling out of the cramped wall into a full holographic blueprint perspective",
+      "subject_action": "Camera sweeps upward and tilts into 3D overview as red warning light extinguishes and razor-sharp cyan blueprint grid ignites across the arena",
+      "keyframe_ref": "check/kf_s03.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s03",
+      "src_t0": 5.625,
+      "src_t1": 6.5625
+    },
+    {
+      "shot_id": "S04_blueprint_foresight",
+      "t0": 6.5625,
+      "t1": 10.3125,
+      "scene_id": "arena_elevated_cyan",
+      "shot_size": "MS",
+      "scene_contrast": "Hard mood flip from anxious crimson scramble to surgical cyan holographic foresight; 3-bounce laser trajectory locks landing reticle before the ball even falls",
+      "subject_action": "Laser sightline draws exact rebound path, paddle glides calmly to predicted crosshairs ahead of time, orb punches through brick gap into upper tunnel as score surges 16.5 -> 255.9",
+      "keyframe_ref": "check/kf_s04.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s04",
+      "src_t0": 6.5625,
+      "src_t1": 10.3125
+    },
+    {
+      "shot_id": "S05_roof_tunnel_combo",
+      "t0": 10.3125,
+      "t1": 12.65625,
+      "scene_id": "arena_roof_tunnel_gold",
+      "shot_size": "CU",
+      "scene_contrast": "Punch-in dynamic CU inside the upper roof corridor as the orb traps itself above the bricks in iconic breakout hyper-combo",
+      "subject_action": "Blazing gold orb ricochets rapidly between ceiling and top brick row shattering glowing glass blocks into flying 3D shards on every musical note",
+      "keyframe_ref": "check/kf_s05.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s05",
+      "src_t0": 10.3125,
+      "src_t1": 12.65625
+    },
+    {
+      "shot_id": "S06_golden_clear_wide",
+      "t0": 12.65625,
+      "t1": 15.9375,
+      "scene_id": "arena_climax_gold",
+      "shot_size": "WS",
+      "scene_contrast": "Pull back to grand 3D stadium wide shot as chain shockwaves sweep the remaining brick wall and score rockets to 672.6 while old 8.3 badge gets crossed out",
+      "subject_action": "Entire upper arena erupts in golden glass fracture cascade synced to 128 BPM drops, final keystone explodes at 15.93s",
+      "keyframe_ref": "check/kf_s06.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s06",
+      "src_t0": 12.65625,
+      "src_t1": 15.9375
+    },
+    {
+      "shot_id": "S07_order_epilogue",
+      "t0": 15.9375,
+      "t1": 19.5,
+      "scene_id": "arena_epilogue_gold",
+      "shot_size": "WS",
+      "scene_contrast": "Cleared arena settles into spacious warm obsidian & hovering golden light order for the restrained closing punchline",
+      "subject_action": "Floating golden shards drift gently across dark obsidian grid; crisp serif punchline fades in safely above bottom UI zone: 低维度的死磕叫内耗，跳出来看清规则才叫破局",
+      "keyframe_ref": "check/kf_s07.png",
+      "video_model": "skia",
+      "src_clip_id": "cuda_sim_s07",
+      "src_t0": 15.9375,
+      "src_t1": 19.5
+    }
+  ]
+}

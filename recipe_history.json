@@ -1,0 +1,74 @@
+[
+  {
+    "episode_id": "010-whiteboard-euler",
+    "topic": "为什么自然常数e和虚数i相遇时旋转半圈刚好停在负一",
+    "style_preset": "infinite_whiteboard",
+    "cluster_id": 16,
+    "stage_mode": "whiteboard",
+    "aspect": "16:9",
+    "timestamp": "2026-12-06T14:29:58"
+  },
+  {
+    "episode_id": "011-threejs-sandbox",
+    "topic": "WebGL 3D刚体物理碰撞沙盒：一颗钢球触发多米诺连锁坍塌",
+    "style_preset": "iso_3d_factory",
+    "cluster_id": 4,
+    "stage_mode": "threejs_sandbox",
+    "aspect": "16:9",
+    "timestamp": "2026-12-06T14:29:58"
+  },
+  {
+    "episode_id": "012-neopop-cards",
+    "topic": "3个解耦原语如何让AI视频一套底座直出任意SaaS产品卡片",
+    "style_preset": "editorial_neopop",
+    "cluster_id": 19,
+    "stage_mode": "neopop_cards",
+    "aspect": "9:16",
+    "timestamp": "2026-12-06T14:29:58"
+  },
+  {
+    "episode_id": "013_dual_machine_agent",
+    "topic": "手机发句话，云机24h唤醒家里电脑自动干活",
+    "style_preset": "daylight_bento",
+    "cluster_id": 14,
+    "stage_mode": "light_bento",
+    "aspect": "16:9",
+    "timestamp": "2026-12-08T09:20:00"
+  },
+  {
+    "episode_id": "014_code_video_pipeline",
+    "topic": "发视频翻车后，我用代码搭了防翻车AI产线",
+    "style_preset": "editorial_neopop",
+    "cluster_id": 19,
+    "stage_mode": "neopop_cards",
+    "aspect": "16:9",
+    "timestamp": "2026-12-08T13:24:54"
+  },
+  {
+    "episode_id": "015_why_ai_videos_feel_weird",
+    "topic": "画质精致、配音清楚，为什么有些视频3秒就让人想划走？",
+    "style_preset": "noir_terminal",
+    "cluster_id": 18,
+    "stage_mode": "dark_geek",
+    "aspect": "16:9",
+    "timestamp": "2026-12-09T13:13:00"
+  },
+  {
+    "episode_id": "016_why_ai_voice_sounds_robotic",
+    "topic": "音色已经以假乱真了，为什么 AI 配音一开口还是满屏机器味？",
+    "style_preset": "infinite_whiteboard",
+    "cluster_id": 16,
+    "stage_mode": "whiteboard",
+    "aspect": "16:9",
+    "timestamp": "2026-12-10T10:26:33"
+  },
+  {
+    "episode_id": "017_multi_agent_quota_relay",
+    "topic": "开极高推理5小时烧掉一半额度？真正好用的AI工作台不是押注最强单模，而是错峰接力",
+    "style_preset": "iso_3d_factory",
+    "cluster_id": 4,
+    "stage_mode": "threejs_sandbox",
+    "aspect": "16:9",
+    "timestamp": "2026-12-14T14:54:32"
+  }
+]

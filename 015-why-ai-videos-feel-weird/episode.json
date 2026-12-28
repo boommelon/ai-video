@@ -1,0 +1,409 @@
+{
+  "schema_version": 1,
+  "id": "015_why_ai_videos_feel_weird",
+  "line": "A",
+  "title": "画质精致、配音清楚，为什么有些视频3秒就让人想划走？",
+  "composition": "015WhyAiVideosFeelWeird",
+  "entry": "src/index.ts",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "audit_profile": "a_line_16x9",
+  "output_mp4": "out/015_why_ai_videos_feel_weird.mp4",
+  "style": {
+    "preset": "noir_terminal",
+    "name": "暗黑极客终端 × 动能大字报",
+    "cluster_id": 18,
+    "stage_mode": "dark_geek",
+    "worldview": "纯黑炭灰终端世界 (#09090B) + 荧光绿/琥珀 CRT 扫描微光 + 无卡片大字动能快切",
+    "layout_grammar": "全屏终端实时打字流 + 居中巨字冲击切镜 + 底部命令行状态栏字幕",
+    "subtitle_mode": "terminal_bar",
+    "palette": {
+      "bg": "#09090B",
+      "surface": "#12151C",
+      "ink": "#F8FAFC",
+      "accent": "#22C55E",
+      "accent2": "#F59E0B"
+    },
+    "bgm_style": "electronic_tech",
+    "bpm": 118.0,
+    "cover_theme": "noir_terminal",
+    "anti_collision": {
+      "last_used_preset": "editorial_neopop",
+      "alternatives": [
+        {
+          "preset": "noir_terminal",
+          "name": "暗黑极客终端 × 动能大字报",
+          "score": 1.0
+        },
+        {
+          "preset": "infinite_whiteboard",
+          "name": "一镜到底无限白板漫游",
+          "score": 0.5
+        },
+        {
+          "preset": "iso_3d_factory",
+          "name": "3D 等距数字工厂",
+          "score": 0.0
+        }
+      ]
+    }
+  },
+  "narrative": {
+    "template": "vox_evidence",
+    "name": "Vox 证据链探案式",
+    "benchmark": "Vox / Johnny Harris / 回形针",
+    "target_dur_s": [
+      60,
+      80
+    ],
+    "target_rate_cps": 4.3,
+    "editing_targets": {
+      "first_cut_t_max": 2.0,
+      "v_max_static_run_max": 8.0,
+      "v_scene_diversity_min": 0.45,
+      "v_static_ratio_max": 0.4,
+      "cuts_per_min_min": 8.0
+    },
+    "beats": [
+      {
+        "id": "B1",
+        "role": "hook_evidence",
+        "label": "异常证据先行（Open Loop）",
+        "time_window_s": [
+          0,
+          9
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G1_first_cut_hook",
+          "G2_evidence_zoom"
+        ]
+      },
+      {
+        "id": "B2",
+        "role": "false_lead",
+        "label": "直觉假设破产",
+        "time_window_s": [
+          9,
+          22
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G3_focus_cadence",
+          "G7_word_locked_highlight"
+        ]
+      },
+      {
+        "id": "B3",
+        "role": "pivot_root_cause",
+        "label": "顺藤摸瓜揭示根因",
+        "time_window_s": [
+          22,
+          38
+        ],
+        "requires_pause_before": true,
+        "grammar": [
+          "G5_beat_drop_pause",
+          "G4_media_diversity"
+        ]
+      },
+      {
+        "id": "B4",
+        "role": "proof_demo",
+        "label": "单点改动实证",
+        "time_window_s": [
+          38,
+          58
+        ],
+        "requires_pause_before": true,
+        "grammar": [
+          "G2_evidence_zoom",
+          "G8_anti_static_floor"
+        ]
+      },
+      {
+        "id": "B5",
+        "role": "payoff_loop",
+        "label": "悬念回扣 + 可迁移准则",
+        "time_window_s": [
+          58,
+          72
+        ],
+        "requires_pause_before": false,
+        "grammar": [
+          "G9_visual_payoff_loop",
+          "G10_silent_cta_pill"
+        ]
+      }
+    ],
+    "routing": {
+      "recommended": "veritasium_paradox",
+      "candidates": [
+        {
+          "id": "veritasium_paradox",
+          "name": "Veritasium 反直觉揭秘式",
+          "score": 2.8,
+          "matched_keywords": [
+            "为什么"
+          ]
+        },
+        {
+          "id": "vox_evidence",
+          "name": "Vox 证据链探案式",
+          "score": 2.8,
+          "matched_keywords": [
+            "视频"
+          ]
+        },
+        {
+          "id": "fireship_contrast",
+          "name": "Fireship 高密吐槽对比式",
+          "score": 2.0,
+          "matched_keywords": [
+            "配音"
+          ]
+        },
+        {
+          "id": "ledger_reversal",
+          "name": "财经账本反转式",
+          "score": 0.0,
+          "matched_keywords": []
+        }
+      ]
+    }
+  },
+  "tts": {
+    "instruct": "You are a helpful assistant. 干脆利落、带极客实战分享感与呼吸节奏的科技口播，咬字清晰自然，重点反转前微顿<|endofprompt|>",
+    "speed": 1.0,
+    "chunks": [
+      {
+        "id": "01_hook",
+        "role": "hook_evidence",
+        "text": "你刷视频肯定遇过这种片子：画质精致、配音清楚，可看了不到三秒，手指就是莫名想划走。",
+        "gap_after": 0.3
+      },
+      {
+        "id": "02_false_lead",
+        "role": "false_lead",
+        "text": "你以为是画面不够炫，或者语速不够快？我把两百多条同号爆款和八位顶流代表作的数据一比，结果直接打脸。",
+        "gap_after": 0.45
+      },
+      {
+        "id": "03_pivot_root",
+        "role": "pivot_root_cause",
+        "text": "真正劝退你的不是画质，而是那股说明书味。八位顶流里有五位，全片像报菜名一样的并列清单密度直接是零；反观低播视频，一开场就甩黑话列条款，播放差出几百倍。",
+        "gap_after": 0.45
+      },
+      {
+        "id": "04_proof_rhythm",
+        "role": "proof_demo",
+        "text": "更隐蔽的开关藏在节奏里。像 Vox、回形针这种无真人动效，全都卡在两秒内首切，每五秒换一次视觉焦点；关键反转前，还故意抽空半秒音乐让你喘气，绝不让静态卡片硬挂十秒匀速念经。",
+        "gap_after": 0.3
+      },
+      {
+        "id": "05_payoff_loop",
+        "role": "payoff_loop",
+        "text": "把这几条铁律对照一遍，你就能一眼看出一条片子为什么留不住人。下次再觉得一条视频莫名想划走，别急着怪画质，先听它是不是在念说明书。",
+        "gap_after": 0.3
+      }
+    ],
+    "enabled": false
+  },
+  "audio": {
+    "bgm_style": "electronic_tech",
+    "bpm": 118.0,
+    "bgm_gain_db": -25.0,
+    "duck_depth": 0.72,
+    "lead_in_sec": 0.12,
+    "master_wav": "audio/mix_015_why_ai_videos_feel_weird.wav",
+    "public_wav": "public/mix_015_why_ai_videos_feel_weird.wav",
+    "pause_policy": {
+      "mode": "adaptive",
+      "min_gap": 0.04,
+      "long_gap_threshold": 0.55,
+      "long_gap_scale": 0.75,
+      "max_gap": 0.5
+    },
+    "cues": [
+      {
+        "match": "你刷视频肯定遇过这种片子画质精致配音清楚",
+        "display": "你刷视频肯定遇过这种片子：画质精致、配音清楚",
+        "highlights": [
+          "画质精致",
+          "配音清楚"
+        ]
+      },
+      {
+        "match": "可看了不到三秒手指就是莫名想划走",
+        "display": "可看了不到三秒，手指就是莫名想划走。",
+        "highlights": [
+          "不到三秒",
+          "莫名想划走"
+        ]
+      },
+      {
+        "match": "你以为是画面不够炫或者语速不够快",
+        "display": "你以为是画面不够炫，或者语速不够快？",
+        "highlights": [
+          "画面不够炫",
+          "语速不够快"
+        ]
+      },
+      {
+        "match": "我把两百多条同号爆款和八位顶流代表作的数据一比结果直接打脸",
+        "display": "我把两百多条同号爆款和八位顶流的数据一比，结果直接打脸。",
+        "highlights": [
+          "两百多条",
+          "八位顶流",
+          "直接打脸"
+        ]
+      },
+      {
+        "match": "真正劝退你的不是画质而是那股说明书味",
+        "display": "真正劝退你的不是画质，而是那股说明书味。",
+        "highlights": [
+          "不是画质",
+          "说明书味"
+        ]
+      },
+      {
+        "match": "八位顶流里有五位全片像报菜名一样的并列清单密度直接是零",
+        "display": "八位顶流里有五位，全片并列清单密度直接是零；",
+        "highlights": [
+          "五位",
+          "直接是零"
+        ]
+      },
+      {
+        "match": "反观低播视频一开场就甩黑话列条款播放差出几百倍",
+        "display": "反观低播视频，一开场就甩黑话列条款，播放差出几百倍。",
+        "highlights": [
+          "甩黑话列条款",
+          "几百倍"
+        ]
+      },
+      {
+        "match": "更隐蔽的开关藏在节奏里像Vox回形针这种无真人动效全都卡在两秒内首切",
+        "display": "更隐蔽的开关藏在节奏里：Vox、回形针全卡在两秒内首切，",
+        "highlights": [
+          "两秒内首切"
+        ]
+      },
+      {
+        "match": "每五秒换一次视觉焦点关键反转前还故意抽空半秒音乐让你喘气",
+        "display": "每五秒换一次视觉焦点；关键反转前，故意抽空半秒音乐让你喘气，",
+        "highlights": [
+          "每五秒",
+          "抽空半秒音乐"
+        ]
+      },
+      {
+        "match": "绝不让静态卡片硬挂十秒匀速念经",
+        "display": "绝不让静态卡片硬挂十秒匀速念经。",
+        "highlights": [
+          "硬挂十秒",
+          "匀速念经"
+        ]
+      },
+      {
+        "match": "把这几条铁律对照一遍你就能一眼看出一条片子为什么留不住人",
+        "display": "把这几条铁律对照一遍，你就能一眼看出一条片子为什么留不住人。",
+        "highlights": [
+          "一眼看出"
+        ]
+      },
+      {
+        "match": "下次再觉得一条视频莫名想划走别急着怪画质先听它是不是在念说明书",
+        "display": "下次再觉得一条视频莫名想划走，别急着怪画质，先听它是不是在念说明书。",
+        "highlights": [
+          "别急着怪画质",
+          "念说明书"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "id": "s1_hook",
+        "fixed_t": 0.0,
+        "scene": "b1_hook_swipe",
+        "label": "01 // 3秒划走体感",
+        "transitionSec": 0.15
+      },
+      {
+        "id": "s2_false_lead",
+        "anchor": "你以为是画面不够炫",
+        "fallback_t": 7.9,
+        "lead_s": 0.1,
+        "scene": "b2_data_debunk",
+        "label": "02 // 278条数据打脸",
+        "transitionSec": 0.15
+      },
+      {
+        "id": "s3_pivot_root",
+        "anchor": "真正劝退你的不是画质",
+        "fallback_t": 17.8,
+        "lead_s": 0.12,
+        "scene": "b3_top8_evidence",
+        "label": "03 // 说明书味归零",
+        "transitionSec": 0.15
+      },
+      {
+        "id": "s4_proof_rhythm",
+        "anchor": "更隐蔽的开关藏在节奏里",
+        "fallback_t": 31.8,
+        "lead_s": 0.12,
+        "scene": "b4_rhythm_scope",
+        "label": "04 // 2秒首切与呼吸气口",
+        "transitionSec": 0.15
+      },
+      {
+        "id": "s5_payoff_loop",
+        "anchor": "把这几条铁律对照一遍",
+        "fallback_t": 49.0,
+        "lead_s": 0.1,
+        "scene": "b5_gate_closure",
+        "label": "05 // 开拍前自查闭环",
+        "transitionSec": 0.15
+      }
+    ],
+    "beats": [],
+    "sfx": [
+      {
+        "seg": "s2_false_lead",
+        "kind": "pop",
+        "gain": 0.55
+      },
+      {
+        "seg": "s3_pivot_root",
+        "kind": "whoosh",
+        "gain": 0.72
+      },
+      {
+        "seg": "s4_proof_rhythm",
+        "kind": "whoosh",
+        "gain": 0.72
+      },
+      {
+        "seg": "s5_payoff_loop",
+        "kind": "ping",
+        "gain": 0.65
+      }
+    ]
+  },
+  "cover": {
+    "theme": "noir_terminal",
+    "badge": "数据取证 · 278 条爆款 × 8 位顶流实测",
+    "headline": "为什么有些精致视频，3 秒就让人想划走？",
+    "subline": "拆完 278 条数据，揪出 3 个隐形劝退开关",
+    "accent": "#22C55E",
+    "assets": [
+      "check/kf2_v2_wall.png",
+      "check/kf4_v2_nle.png"
+    ],
+    "platforms": [
+      "bilibili",
+      "xhs"
+    ]
+  }
+}

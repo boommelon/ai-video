@@ -1,0 +1,878 @@
+{
+  "id": "017_vox_v4_3",
+  "version": "4.3",
+  "audioFile": "mix_017_vox_v43.wav",
+  "fps": 30,
+  "durationSec": 54.022,
+  "durationFrames": 1621,
+  "loudness": {
+    "integratedLufs": -14.03,
+    "truePeakDbtp": -1.5,
+    "lra": 2.0
+  },
+  "impactFrames": [
+    159,
+    489,
+    786,
+    1058,
+    1181,
+    1538
+  ],
+  "segments": {
+    "seg0_hook": {
+      "t0": 0.25,
+      "t1": 10.952,
+      "trimLo": 0.506,
+      "dur": 10.702
+    },
+    "seg1_problem": {
+      "t0": 11.472,
+      "t1": 25.582,
+      "trimLo": 0.481,
+      "dur": 14.11
+    },
+    "seg2_three_lanes": {
+      "t0": 26.342,
+      "t1": 43.598,
+      "trimLo": 0.47,
+      "dur": 17.256
+    },
+    "seg3_closing": {
+      "t0": 44.118,
+      "t1": 53.172,
+      "trimLo": 0.465,
+      "dur": 9.054
+    }
+  },
+  "audioDrops": [
+    {
+      "t0": 25.782,
+      "t1": 26.382,
+      "purpose": "pre_pivot_vacuum_silence"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s0_quota_desk",
+      "surface": "dark",
+      "t0": 0.0,
+      "t1": 6.764,
+      "stampT": 5.294,
+      "transitionIn": "cut",
+      "transitionFrames": 0
+    },
+    {
+      "id": "s1_backup_dispatch",
+      "surface": "paper",
+      "t0": 6.764,
+      "t1": 11.371,
+      "mailT": 7.804,
+      "transitionIn": "paper_rip",
+      "transitionDir": "left-to-right",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s2_reasoning_dial",
+      "surface": "dark",
+      "t0": 11.371,
+      "t1": 13.831,
+      "crankT": 12.951,
+      "transitionIn": "whip_left",
+      "transitionDir": "left",
+      "transitionFrames": 8
+    },
+    {
+      "id": "s3_montage_crawl",
+      "surface": "dark",
+      "t0": 13.831,
+      "t1": 14.831,
+      "transitionIn": "kinetic_slam",
+      "transitionDir": "up",
+      "transitionFrames": 6
+    },
+    {
+      "id": "s4_montage_typo",
+      "surface": "dark",
+      "t0": 14.831,
+      "t1": 15.671,
+      "transitionIn": "kinetic_slam",
+      "transitionDir": "left",
+      "transitionFrames": 6
+    },
+    {
+      "id": "s5_montage_choke",
+      "surface": "dark",
+      "t0": 15.671,
+      "t1": 17.811,
+      "slamT": 16.311,
+      "transitionIn": "whip_down",
+      "transitionDir": "down",
+      "transitionFrames": 8
+    },
+    {
+      "id": "s6_clipping_burn",
+      "surface": "paper",
+      "t0": 17.811,
+      "t1": 21.371,
+      "highlightT": 18.891,
+      "transitionIn": "paper_rip",
+      "transitionDir": "diagonal",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s7_architect_scale",
+      "surface": "paper",
+      "t0": 21.371,
+      "t1": 26.192,
+      "tipT": 24.051,
+      "transitionIn": "whip_right",
+      "transitionDir": "right",
+      "transitionFrames": 8
+    },
+    {
+      "id": "s8_switchboard_split",
+      "surface": "dark",
+      "t0": 26.192,
+      "t1": 31.812,
+      "splitT": 30.192,
+      "transitionIn": "z_flythrough",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s9_lane1_sentinel",
+      "surface": "paper",
+      "t0": 31.812,
+      "t1": 35.272,
+      "transitionIn": "match_iris",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s10_lane2_gpu_scope",
+      "surface": "dark",
+      "t0": 35.272,
+      "t1": 40.532,
+      "zeroStampT": 39.372,
+      "transitionIn": "z_flythrough",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s11_lane3_flagship_5pct",
+      "surface": "paper",
+      "t0": 40.532,
+      "t1": 43.993,
+      "unlockT": 42.512,
+      "transitionIn": "paper_rip",
+      "transitionDir": "top-to-bottom",
+      "transitionFrames": 11
+    },
+    {
+      "id": "s12_overnight_relay",
+      "surface": "dark",
+      "t0": 43.993,
+      "t1": 47.693,
+      "switchT": 45.233,
+      "transitionIn": "whip_left",
+      "transitionDir": "left",
+      "transitionFrames": 8
+    },
+    {
+      "id": "s13_closing_stamp",
+      "surface": "dark",
+      "t0": 47.693,
+      "t1": 54.022,
+      "stampT": 51.273,
+      "transitionIn": "z_flythrough",
+      "transitionFrames": 10
+    }
+  ],
+  "subtitles": [
+    {
+      "cueId": "seg0_hook_0",
+      "t0": 0.264,
+      "t1": 1.124,
+      "text": "你有没有遇到过"
+    },
+    {
+      "cueId": "seg0_hook_1",
+      "t0": 1.424,
+      "t1": 2.164,
+      "text": "活干到一半"
+    },
+    {
+      "cueId": "seg0_hook_2",
+      "t0": 2.484,
+      "t1": 4.404,
+      "text": "主力额度直接飙到百分百"
+    },
+    {
+      "cueId": "seg0_hook_3",
+      "t0": 4.944,
+      "t1": 6.464,
+      "text": "今天下午四点 我就撞上了"
+    },
+    {
+      "cueId": "seg0_hook_4",
+      "t0": 6.844,
+      "t1": 7.504,
+      "text": "但我没停手"
+    },
+    {
+      "cueId": "seg0_hook_5",
+      "t0": 7.804,
+      "t1": 9.444,
+      "text": "三封岗位邮件照常发出"
+    },
+    {
+      "cueId": "seg0_hook_6",
+      "t0": 9.764,
+      "t1": 10.884,
+      "text": "因为另一条线接了班"
+    },
+    {
+      "cueId": "seg1_problem_0",
+      "t0": 11.531,
+      "t1": 12.911,
+      "text": "很多人一开新模型"
+    },
+    {
+      "cueId": "seg1_problem_1",
+      "t0": 12.951,
+      "t1": 13.711,
+      "text": "就把推理拉满"
+    },
+    {
+      "cueId": "seg1_problem_2",
+      "t0": 13.891,
+      "t1": 14.571,
+      "text": "扫网页"
+    },
+    {
+      "cueId": "seg1_problem_3",
+      "t0": 14.891,
+      "t1": 15.451,
+      "text": "改错字"
+    },
+    {
+      "cueId": "seg1_problem_4",
+      "t0": 15.731,
+      "t1": 16.311,
+      "text": "审架构"
+    },
+    {
+      "cueId": "seg1_problem_5",
+      "t0": 16.311,
+      "t1": 17.591,
+      "text": "全塞一个窗口"
+    },
+    {
+      "cueId": "seg1_problem_6",
+      "t0": 17.911,
+      "t1": 18.651,
+      "text": "社区实测"
+    },
+    {
+      "cueId": "seg1_problem_7",
+      "t0": 18.891,
+      "t1": 19.871,
+      "text": "才跑五小时"
+    },
+    {
+      "cueId": "seg1_problem_8",
+      "t0": 20.111,
+      "t1": 21.171,
+      "text": "就烧空一半额度"
+    },
+    {
+      "cueId": "seg1_problem_9",
+      "t0": 21.491,
+      "t1": 23.691,
+      "text": "你让总设计师天天去抄表"
+    },
+    {
+      "cueId": "seg1_problem_10",
+      "t0": 24.051,
+      "t1": 25.471,
+      "text": "预算怎么可能不半天见底"
+    },
+    {
+      "cueId": "seg2_three_lanes_0",
+      "t0": 26.372,
+      "t1": 27.772,
+      "text": "真正不断电的工作台"
+    },
+    {
+      "cueId": "seg2_three_lanes_1",
+      "t0": 28.112,
+      "t1": 29.652,
+      "text": "不靠押注一个神仙模型"
+    },
+    {
+      "cueId": "seg2_three_lanes_2",
+      "t0": 30.192,
+      "t1": 31.392,
+      "text": "我把活拆成三条轨"
+    },
+    {
+      "cueId": "seg2_three_lanes_3",
+      "t0": 31.932,
+      "t1": 33.872,
+      "text": "每两小时扫网页筛邮箱"
+    },
+    {
+      "cueId": "seg2_three_lanes_4",
+      "t0": 34.092,
+      "t1": 35.012,
+      "text": "交给轻量哨兵"
+    },
+    {
+      "cueId": "seg2_three_lanes_5",
+      "t0": 35.392,
+      "t1": 37.472,
+      "text": "费算力的配音和七百条打标"
+    },
+    {
+      "cueId": "seg2_three_lanes_6",
+      "t0": 37.712,
+      "t1": 39.032,
+      "text": "叫醒家里六G显卡"
+    },
+    {
+      "cueId": "seg2_three_lanes_7",
+      "t0": 39.372,
+      "t1": 40.192,
+      "text": "零云端额度"
+    },
+    {
+      "cueId": "seg2_three_lanes_8",
+      "t0": 40.652,
+      "t1": 42.292,
+      "text": "只有最后百分之五的硬骨头"
+    },
+    {
+      "cueId": "seg2_three_lanes_9",
+      "t0": 42.512,
+      "t1": 43.552,
+      "text": "才请旗舰出山"
+    },
+    {
+      "cueId": "seg3_closing_0",
+      "t0": 44.153,
+      "t1": 44.973,
+      "text": "撞上限流"
+    },
+    {
+      "cueId": "seg3_closing_1",
+      "t0": 45.233,
+      "t1": 46.193,
+      "text": "自动切备用号"
+    },
+    {
+      "cueId": "seg3_closing_2",
+      "t0": 46.553,
+      "t1": 47.433,
+      "text": "整晚零中断"
+    },
+    {
+      "cueId": "seg3_closing_3",
+      "t0": 47.833,
+      "t1": 49.353,
+      "text": "下次额度再撞红墙"
+    },
+    {
+      "cueId": "seg3_closing_4",
+      "t0": 49.753,
+      "t1": 50.613,
+      "text": "别当场熄火了"
+    },
+    {
+      "cueId": "seg3_closing_5",
+      "t0": 51.273,
+      "t1": 52.173,
+      "text": "拆开三条轨"
+    },
+    {
+      "cueId": "seg3_closing_6",
+      "t0": 52.453,
+      "t1": 53.133,
+      "text": "错峰接力"
+    }
+  ],
+  "cinemaTransitions": [
+    {
+      "shotId": "s1_backup_dispatch",
+      "cutSec": 6.764,
+      "cutFrame": 203,
+      "transitionIn": "paper_rip",
+      "sfxCombo": [
+        "riser_sweep",
+        "paper_rip",
+        "sub_boom"
+      ]
+    },
+    {
+      "shotId": "s2_reasoning_dial",
+      "cutSec": 11.371,
+      "cutFrame": 341,
+      "transitionIn": "whip_left",
+      "sfxCombo": [
+        "riser_sweep",
+        "whip_whoosh",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s5_montage_choke",
+      "cutSec": 15.671,
+      "cutFrame": 470,
+      "transitionIn": "whip_down",
+      "sfxCombo": [
+        "riser_sweep",
+        "whip_whoosh",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s6_clipping_burn",
+      "cutSec": 17.811,
+      "cutFrame": 534,
+      "transitionIn": "paper_rip",
+      "sfxCombo": [
+        "riser_sweep",
+        "paper_rip",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s7_architect_scale",
+      "cutSec": 21.371,
+      "cutFrame": 641,
+      "transitionIn": "whip_right",
+      "sfxCombo": [
+        "riser_sweep",
+        "whip_whoosh",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s8_switchboard_split",
+      "cutSec": 26.192,
+      "cutFrame": 786,
+      "transitionIn": "z_flythrough",
+      "sfxCombo": [
+        "sub_boom",
+        "shutter_slam",
+        "breaker_switch"
+      ]
+    },
+    {
+      "shotId": "s9_lane1_sentinel",
+      "cutSec": 31.812,
+      "cutFrame": 954,
+      "transitionIn": "match_iris",
+      "sfxCombo": [
+        "riser_sweep",
+        "whip_whoosh",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s10_lane2_gpu_scope",
+      "cutSec": 35.272,
+      "cutFrame": 1058,
+      "transitionIn": "z_flythrough",
+      "sfxCombo": [
+        "riser_sweep",
+        "sub_boom",
+        "whip_whoosh"
+      ]
+    },
+    {
+      "shotId": "s11_lane3_flagship_5pct",
+      "cutSec": 40.532,
+      "cutFrame": 1216,
+      "transitionIn": "paper_rip",
+      "sfxCombo": [
+        "riser_sweep",
+        "paper_rip",
+        "shutter_slam"
+      ]
+    },
+    {
+      "shotId": "s12_overnight_relay",
+      "cutSec": 43.993,
+      "cutFrame": 1320,
+      "transitionIn": "whip_left",
+      "sfxCombo": [
+        "riser_sweep",
+        "whip_whoosh",
+        "sub_boom"
+      ]
+    },
+    {
+      "shotId": "s13_closing_stamp",
+      "cutSec": 47.693,
+      "cutFrame": 1431,
+      "transitionIn": "z_flythrough",
+      "sfxCombo": [
+        "riser_sweep",
+        "sub_boom",
+        "shutter_slam"
+      ]
+    }
+  ],
+  "foleyEvents": [
+    {
+      "kind": "receipt_tick",
+      "category": "foley",
+      "targetPeakSec": 0.45,
+      "gainDb": -15.5
+    },
+    {
+      "kind": "receipt_tick",
+      "category": "foley",
+      "targetPeakSec": 1.55,
+      "gainDb": -15.5
+    },
+    {
+      "kind": "receipt_tick",
+      "category": "foley",
+      "targetPeakSec": 2.75,
+      "gainDb": -15.5
+    },
+    {
+      "kind": "receipt_tick",
+      "category": "foley",
+      "targetPeakSec": 3.85,
+      "gainDb": -15.5
+    },
+    {
+      "kind": "stamp_thump",
+      "category": "foley",
+      "targetPeakSec": 5.294,
+      "gainDb": -8.5,
+      "shotId": "s0_quota_desk"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "impact",
+      "targetPeakSec": 5.294,
+      "gainDb": -12.0,
+      "shotId": "s0_quota_desk"
+    },
+    {
+      "kind": "dial_clunk",
+      "category": "foley",
+      "targetPeakSec": 12.951,
+      "gainDb": -10.0,
+      "shotId": "s2_reasoning_dial"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition",
+      "targetPeakSec": 13.851,
+      "gainDb": -10.5,
+      "shotId": "s3_montage_crawl"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition",
+      "targetPeakSec": 14.851,
+      "gainDb": -10.5,
+      "shotId": "s4_montage_typo"
+    },
+    {
+      "kind": "stamp_thump",
+      "category": "foley",
+      "targetPeakSec": 16.311,
+      "gainDb": -9.5,
+      "shotId": "s5_montage_choke"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "impact",
+      "targetPeakSec": 16.311,
+      "gainDb": -11.5,
+      "shotId": "s5_montage_choke"
+    },
+    {
+      "kind": "paper_brush",
+      "category": "foley",
+      "targetPeakSec": 19.041,
+      "gainDb": -12.0,
+      "shotId": "s6_clipping_burn"
+    },
+    {
+      "kind": "dial_clunk",
+      "category": "foley",
+      "targetPeakSec": 30.192,
+      "gainDb": -10.5,
+      "shotId": "s8_switchboard_split"
+    },
+    {
+      "kind": "stamp_thump",
+      "category": "foley",
+      "targetPeakSec": 39.372,
+      "gainDb": -9.5,
+      "shotId": "s10_lane2_gpu_scope"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "impact",
+      "targetPeakSec": 39.372,
+      "gainDb": -11.5,
+      "shotId": "s10_lane2_gpu_scope"
+    },
+    {
+      "kind": "breaker_switch",
+      "category": "foley",
+      "targetPeakSec": 45.233,
+      "gainDb": -9.5,
+      "shotId": "s12_overnight_relay"
+    },
+    {
+      "kind": "stamp_thump",
+      "category": "foley",
+      "targetPeakSec": 51.273,
+      "gainDb": -8.0,
+      "shotId": "s13_closing_stamp"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "impact",
+      "targetPeakSec": 51.273,
+      "gainDb": -9.5,
+      "shotId": "s13_closing_stamp"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 6.731,
+      "gainDb": -11.0,
+      "shotId": "s1_backup_dispatch"
+    },
+    {
+      "kind": "paper_rip",
+      "category": "transition_hit",
+      "targetPeakSec": 6.819,
+      "gainDb": -8.5,
+      "shotId": "s1_backup_dispatch"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "transition_hit",
+      "targetPeakSec": 6.769,
+      "gainDb": -12.0,
+      "shotId": "s1_backup_dispatch"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 11.338,
+      "gainDb": -11.0,
+      "shotId": "s2_reasoning_dial"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 11.451,
+      "gainDb": -8.5,
+      "shotId": "s2_reasoning_dial"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 11.376,
+      "gainDb": -10.5,
+      "shotId": "s2_reasoning_dial"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 15.638,
+      "gainDb": -11.0,
+      "shotId": "s5_montage_choke"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 15.741,
+      "gainDb": -9.0,
+      "shotId": "s5_montage_choke"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 15.676,
+      "gainDb": -9.5,
+      "shotId": "s5_montage_choke"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 17.778,
+      "gainDb": -11.0,
+      "shotId": "s6_clipping_burn"
+    },
+    {
+      "kind": "paper_rip",
+      "category": "transition_hit",
+      "targetPeakSec": 17.866,
+      "gainDb": -8.5,
+      "shotId": "s6_clipping_burn"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 17.816,
+      "gainDb": -12.0,
+      "shotId": "s6_clipping_burn"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 21.338,
+      "gainDb": -11.0,
+      "shotId": "s7_architect_scale"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 21.446,
+      "gainDb": -9.5,
+      "shotId": "s7_architect_scale"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 21.376,
+      "gainDb": -11.5,
+      "shotId": "s7_architect_scale"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "transition_hit",
+      "targetPeakSec": 26.197,
+      "gainDb": -7.5,
+      "shotId": "s8_switchboard_split"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 26.197,
+      "gainDb": -8.5,
+      "shotId": "s8_switchboard_split"
+    },
+    {
+      "kind": "breaker_switch",
+      "category": "transition_hit",
+      "targetPeakSec": 26.252,
+      "gainDb": -9.0,
+      "shotId": "s8_switchboard_split"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 31.779,
+      "gainDb": -11.0,
+      "shotId": "s9_lane1_sentinel"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 31.887,
+      "gainDb": -9.5,
+      "shotId": "s9_lane1_sentinel"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 31.817,
+      "gainDb": -10.5,
+      "shotId": "s9_lane1_sentinel"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 35.239,
+      "gainDb": -11.0,
+      "shotId": "s10_lane2_gpu_scope"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "transition_hit",
+      "targetPeakSec": 35.277,
+      "gainDb": -8.5,
+      "shotId": "s10_lane2_gpu_scope"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 35.337,
+      "gainDb": -9.5,
+      "shotId": "s10_lane2_gpu_scope"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 40.499,
+      "gainDb": -11.0,
+      "shotId": "s11_lane3_flagship_5pct"
+    },
+    {
+      "kind": "paper_rip",
+      "category": "transition_hit",
+      "targetPeakSec": 40.587,
+      "gainDb": -8.5,
+      "shotId": "s11_lane3_flagship_5pct"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 40.537,
+      "gainDb": -11.5,
+      "shotId": "s11_lane3_flagship_5pct"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 43.96,
+      "gainDb": -11.0,
+      "shotId": "s12_overnight_relay"
+    },
+    {
+      "kind": "whip_whoosh",
+      "category": "transition_hit",
+      "targetPeakSec": 44.073,
+      "gainDb": -9.0,
+      "shotId": "s12_overnight_relay"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "transition_hit",
+      "targetPeakSec": 43.998,
+      "gainDb": -10.5,
+      "shotId": "s12_overnight_relay"
+    },
+    {
+      "kind": "riser_sweep",
+      "category": "transition_riser",
+      "targetPeakSec": 47.66,
+      "gainDb": -11.0,
+      "shotId": "s13_closing_stamp"
+    },
+    {
+      "kind": "sub_boom",
+      "category": "transition_hit",
+      "targetPeakSec": 47.698,
+      "gainDb": -8.5,
+      "shotId": "s13_closing_stamp"
+    },
+    {
+      "kind": "shutter_slam",
+      "category": "transition_hit",
+      "targetPeakSec": 47.698,
+      "gainDb": -10.0,
+      "shotId": "s13_closing_stamp"
+    }
+  ]
+}

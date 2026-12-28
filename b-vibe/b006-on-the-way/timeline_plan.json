@@ -1,0 +1,337 @@
+{
+  "fps": 30,
+  "sample_rate": 48000,
+  "total_frames": 1849,
+  "total_duration_s": 61.6333,
+  "events": {
+    "umbrella_open": 0.18,
+    "car_unlock": 0.48,
+    "door_close_1": 10.943041666666664,
+    "door_close_2": 11.273041666666664,
+    "seatbelt_click": 13.024854166666664,
+    "chen_freeze_start": 14.669,
+    "chen_freeze_end": 15.589,
+    "voice_chime": 15.589,
+    "nav_route_pop": 17.36,
+    "gear_shift": 21.896,
+    "door_open_arrival": 45.006,
+    "door_close_arrival": 50.833,
+    "keycard_beep": 51.493,
+    "uturn_blinker": 52.643,
+    "passby_start": 54.463,
+    "headlight_peak": 55.593,
+    "iron_gate_close": 59.513
+  },
+  "wiper_times": [
+    22.286,
+    24.386,
+    26.486,
+    28.586,
+    30.686,
+    32.786,
+    34.886,
+    36.986,
+    39.086,
+    41.186,
+    43.286
+  ],
+  "wiper_period": 2.1,
+  "dialogue": [
+    {
+      "id": "L01_chen",
+      "speaker": "陈哥",
+      "text": "哎小林，回呢？走，捎你一程。",
+      "start_s": 0.85,
+      "end_s": 3.758,
+      "pan": 0.58,
+      "gain": 1.0
+    },
+    {
+      "id": "L02_lin",
+      "speaker": "小林",
+      "text": "不用不用陈哥，就两站地铁，不麻烦您。",
+      "start_s": 3.918,
+      "end_s": 6.403,
+      "pan": 0.45,
+      "gain": 1.0
+    },
+    {
+      "id": "L03_chen",
+      "speaker": "陈哥",
+      "text": "客气啥，这么大雨，走吧走吧！",
+      "start_s": 6.563,
+      "end_s": 8.777,
+      "pan": 0.56,
+      "gain": 1.0
+    },
+    {
+      "id": "L04_lin",
+      "speaker": "小林",
+      "text": "那行，太谢谢陈哥了！",
+      "start_s": 9.237,
+      "end_s": 10.753,
+      "pan": 0.48,
+      "gain": 1.0
+    },
+    {
+      "id": "L05_chen",
+      "speaker": "陈哥",
+      "text": "你住哪片啊？",
+      "start_s": 11.533,
+      "end_s": 12.975,
+      "pan": 0.56,
+      "gain": 1.0
+    },
+    {
+      "id": "L06_lin",
+      "speaker": "小林",
+      "text": "往东，锦绣花园。",
+      "start_s": 13.135,
+      "end_s": 14.669,
+      "pan": 0.38,
+      "gain": 0.95
+    },
+    {
+      "id": "L07_chen",
+      "speaker": "陈哥",
+      "text": "导航去锦绣花园。",
+      "start_s": 15.769,
+      "end_s": 17.06,
+      "pan": 0.55,
+      "gain": 0.96
+    },
+    {
+      "id": "L08_nav",
+      "speaker": "导航",
+      "text": "开始导航，前方拥堵2.4公里，预计用时28分钟。",
+      "start_s": 17.4,
+      "end_s": 21.796,
+      "pan": 0.5,
+      "gain": 0.95
+    },
+    {
+      "id": "L09_chen",
+      "speaker": "陈哥",
+      "text": "你们组最近……还挺忙吧？",
+      "start_s": 23.436,
+      "end_s": 25.456,
+      "pan": 0.42,
+      "gain": 0.96
+    },
+    {
+      "id": "L10_lin",
+      "speaker": "小林",
+      "text": "嗯，还行，正常下班。",
+      "start_s": 25.696,
+      "end_s": 27.78,
+      "pan": 0.58,
+      "gain": 0.96
+    },
+    {
+      "id": "L11_chen",
+      "speaker": "陈哥",
+      "text": "嗯，早点回挺好。",
+      "start_s": 28.02,
+      "end_s": 30.439,
+      "pan": 0.42,
+      "gain": 0.96
+    },
+    {
+      "id": "L12_lin",
+      "speaker": "小林",
+      "text": "陈哥，要不前面地铁口放我就行，不耽误您回家。",
+      "start_s": 34.429,
+      "end_s": 37.929,
+      "pan": 0.58,
+      "gain": 0.98
+    },
+    {
+      "id": "L13_chen",
+      "speaker": "陈哥",
+      "text": "那哪行，下着雨呢，都开这儿了，直接送楼下。",
+      "start_s": 38.069,
+      "end_s": 42.089,
+      "pan": 0.42,
+      "gain": 1.0
+    },
+    {
+      "id": "L14_lin",
+      "speaker": "小林",
+      "text": "……行，太谢谢陈哥了。",
+      "start_s": 42.309,
+      "end_s": 44.066,
+      "pan": 0.58,
+      "gain": 0.95
+    },
+    {
+      "id": "L15_lin",
+      "speaker": "小林",
+      "text": "今天真太麻烦陈哥了，改天请你吃饭！",
+      "start_s": 45.186,
+      "end_s": 48.146,
+      "pan": 0.42,
+      "gain": 1.0
+    },
+    {
+      "id": "L16_chen",
+      "speaker": "陈哥",
+      "text": "客气啥，必须的，快进去吧雨大！",
+      "start_s": 48.286,
+      "end_s": 50.693,
+      "pan": 0.56,
+      "gain": 1.02
+    }
+  ],
+  "shots": [
+    {
+      "id": "S01_entrance_chen",
+      "start_s": 0.0,
+      "end_s": 3.8333,
+      "env": "outdoor",
+      "start_frame": 0,
+      "duration_frames": 115,
+      "end_frame": 115,
+      "duration_s": 3.8333
+    },
+    {
+      "id": "S02a_lin_decline",
+      "start_s": 3.8333,
+      "end_s": 6.4667,
+      "env": "outdoor_umb",
+      "start_frame": 115,
+      "duration_frames": 79,
+      "end_frame": 194,
+      "duration_s": 2.6333
+    },
+    {
+      "id": "S02b_chen_insist",
+      "start_s": 6.4667,
+      "end_s": 8.8667,
+      "env": "outdoor",
+      "start_frame": 194,
+      "duration_frames": 72,
+      "end_frame": 266,
+      "duration_s": 2.4
+    },
+    {
+      "id": "S03_lin_accept",
+      "start_s": 8.8667,
+      "end_s": 10.9,
+      "env": "outdoor_umb",
+      "start_frame": 266,
+      "duration_frames": 61,
+      "end_frame": 327,
+      "duration_s": 2.0333
+    },
+    {
+      "id": "S04_chen_seatbelt_freeze",
+      "start_s": 10.9,
+      "end_s": 17.1667,
+      "env": "cabin",
+      "start_frame": 327,
+      "duration_frames": 188,
+      "end_frame": 515,
+      "duration_s": 6.2667
+    },
+    {
+      "id": "S05_nav_console",
+      "start_s": 17.1667,
+      "end_s": 22.1333,
+      "env": "cabin",
+      "start_frame": 515,
+      "duration_frames": 149,
+      "end_frame": 664,
+      "duration_s": 4.9667
+    },
+    {
+      "id": "S06_cabin_jam_awkward",
+      "start_s": 22.1333,
+      "end_s": 31.5,
+      "env": "cabin",
+      "start_frame": 664,
+      "duration_frames": 281,
+      "end_frame": 945,
+      "duration_s": 9.3667
+    },
+    {
+      "id": "S07_subway_window",
+      "start_s": 31.5,
+      "end_s": 34.3,
+      "env": "cabin",
+      "start_frame": 945,
+      "duration_frames": 84,
+      "end_frame": 1029,
+      "duration_s": 2.8
+    },
+    {
+      "id": "S08_cabin_jam_trapped",
+      "start_s": 34.3,
+      "end_s": 44.9667,
+      "env": "cabin",
+      "start_frame": 1029,
+      "duration_frames": 320,
+      "end_frame": 1349,
+      "duration_s": 10.6667
+    },
+    {
+      "id": "S09_farewell_door",
+      "start_s": 44.9667,
+      "end_s": 51.2,
+      "env": "door_open",
+      "start_frame": 1349,
+      "duration_frames": 187,
+      "end_frame": 1536,
+      "duration_s": 6.2333
+    },
+    {
+      "id": "S10_gate_keycard",
+      "start_s": 51.2,
+      "end_s": 52.5667,
+      "env": "outdoor_umb",
+      "start_frame": 1536,
+      "duration_frames": 41,
+      "end_frame": 1577,
+      "duration_s": 1.3667
+    },
+    {
+      "id": "S11_uturn_180",
+      "start_s": 52.5667,
+      "end_s": 54.9333,
+      "env": "outdoor",
+      "start_frame": 1577,
+      "duration_frames": 71,
+      "end_frame": 1648,
+      "duration_s": 2.3667
+    },
+    {
+      "id": "S12a_headlight_shock",
+      "start_s": 54.9333,
+      "end_s": 56.5333,
+      "env": "outdoor_umb",
+      "start_frame": 1648,
+      "duration_frames": 48,
+      "end_frame": 1696,
+      "duration_s": 1.6
+    },
+    {
+      "id": "S12b_taillights_recede",
+      "start_s": 56.5333,
+      "end_s": 59.0,
+      "env": "outdoor_umb",
+      "start_frame": 1696,
+      "duration_frames": 74,
+      "end_frame": 1770,
+      "duration_s": 2.4667
+    },
+    {
+      "id": "S13_ending_rain_drop",
+      "start_s": 59.0,
+      "end_s": 61.6333,
+      "env": "outdoor_umb",
+      "start_frame": 1770,
+      "duration_frames": 79,
+      "end_frame": 1849,
+      "duration_s": 2.6333
+    }
+  ]
+}

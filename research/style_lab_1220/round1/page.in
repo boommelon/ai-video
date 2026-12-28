@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>六秒实验室 · Vibe Coding</title>
+<style>
+*{box-sizing:border-box}body{background:#10131b;color:#f8f8fa;font:16px/1.65 system-ui,sans-serif;margin:0;--accent:#c3f467;--muted:#b1b8cb}main{max-width:990px;margin:auto;padding:22px 4% 70px}small,p{color:var(--muted)}small{font-size:13px}b,a{color:var(--accent)}h1{margin:0 0 20px;letter-spacing:.02em;font-size:clamp(26px,4vw,42px)}h2{font-size:22px;margin:12px 0}header{display:flex;justify-content:space-between;align-items:center;gap:10px}.row{display:flex;flex-wrap:wrap;gap:7px;align-items:center}button,select,.pick{font:inherit;font-size:14px;border:1px solid #414658;border-radius:9px;padding:8px 12px;color:inherit;background:#202535;cursor:pointer}button:hover,select:hover,.pick:hover{border-color:#d4e5fa}button[aria-pressed=true],#play{color:#10131b;border-color:var(--accent);background:var(--accent);font-weight:bold}select{max-width:100%}section{border-top:1px solid #333849;padding:18px 0}.deck{display:grid;grid-template-columns: minmax(0,320px) minmax(0,1fr);gap:30px}.screen{overflow:hidden;aspect-ratio:9/16;width:100%;border-radius:12px;position:relative;background:#080c13;cursor:pointer}video{position:absolute;height:100%;top:0;max-width:none;display:block}#clock{margin-left:auto;font:14px monospace}#seek{width:100%;margin:0;accent-color:var(--accent)}#marks{height:18px;position:relative;margin:0 8px}i{position:absolute;width:2px;height:10px;background:#8c94b0}i:last-child{height:16px;width:3px;background:#ffd264}.box,article{background:#1a1e2b;border-radius:13px;padding:15px;margin-top:16px}p{margin:10px 0;font-size:15px}#desc{min-height:3.3em}#musicInfo{display:block;margin:9px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}article{margin:0;min-width:0}img{width:100%;max-height:176px;object-fit:contain;display:block;margin:10px 0;background:#0b0f17}summary{cursor:pointer}details{margin:15px auto}#library{margin-top:24px}#count{margin:12px 0;display:block}#error{color:#ffb494}input[type=file]{max-width:100%;font-size:13px}#filters{margin-top:14px}a{overflow-wrap:anywhere}#step{display:none}@media(max-width:700px){.deck{grid-template-columns:100%;gap:14px}.screen{max-width:min(62vw,28vh);margin:auto}.row{gap:5px}main{padding:14px 12px 50px}button,select{padding:7px 9px}h1{margin-bottom:10px}h2{font-size:19px;margin:6px 0}.box{margin-top:12px}#desc{min-height:0}header small{font-size:11px}}
+</style>
+<main>
+<header><b>VIBE CODING　/　01</b><small>60 FPS　·　<a href="#library">45 段样本 ↓</a></small></header>
+<h1>同一秒，换一种反馈</h1>
+<section class="deck">
+<div class="screen" id="screen"><video playsinline preload="auto" id="v"></video></div>
+<div>
+<div class="row"><button id="wall">破次元</button><button id="gold">液态黄金</button></div>
+<h2 id="question"></h2>
+<div id="modes" class="row"></div><p id="desc"></p>
+<div class="row"><button id="play">▶ 播放</button><button id="again">从头看</button><button id="before">落点前</button><span id="clock"></span></div>
+<input id="seek" type="range" aria-label="播放进度" min="0" max="359" value="0"><div id="marks"></div>
+<div class="row"><button id="prev">− 1 帧</button><button id="next">+ 1 帧</button><small id="state"></small></div>
+<div class="box">
+<b>换音乐试剪</b><p>保留原速。换曲后只听配乐，橙线是末次事件。</p>
+<div class="row"><select id="song" aria-label="配乐"><option value="">原混音</option><option value="c1">工程曲 1</option><option value="c2">工程曲 2</option><option value="c3">工程曲 3</option></select>
+<select id="cut" aria-label="音乐切入规则"><option value="fixed">固定 8.60 秒</option><option value="many">多对几下</option><option value="last">对准最后一下</option></select></div>
+<small id="musicInfo"></small><button id="export">保存剪辑参数 · JSON</button>
+<details><summary>试自己的音乐</summary><p>选择至少 6 秒的音频。文件只在本页处理，不上传。用短时能量上升沿估计突起，和工程曲的频谱算法不同。</p><input type="file" id="file" accept="audio/*"></details>
+</div><div id="error" role="status"></div>
+</div></section>
+<details><summary>实验读法和限制</summary>
+<p>同场景各版横向合在一条视频里，切换只移动取景框。原混音相同。30 和 225 毫秒是同一次反馈强度降至一半所用的时间。液态黄金同时替换光圈与闪光的曲线，基准使用原来的非指数曲线。频率文字沿用原片示意。</p>
+<p>工程曲 1 至 3 来自旧工程。多对几下在参考入点前后 0.5 秒内寻找最多一对一命中（容差 3 帧）。最后一下优先缩小末次事件与最近声音突起的距离。导入音乐在全曲搜索。播放受设备解码影响，换曲仅供试听。原混音已做成片实测。</p>
+<p>12 月 20 日<a href="https://xingyuan.beer/board/douyin/douyin-music-hot?src=board" target="_blank" rel="noopener">抖音音乐榜第三方快照</a>中可试 Peach、Starlight（氛围纯享版）、幻昼3.0（纯音版）。仅曲名线索，页面未收录这些录音。</p></details>
+<section id="library"><b>02　/　按变化找参考</b><h2>什么在动，动了多久？</h2>
+<p>范围衡量画面变化覆盖了多大区域。时间分布越接近 100%，变化越均匀。三组按四个画面特征探索划分，换来源会改变分组。点击「看相似」按四项特征的排名距离排序。</p>
+<div id="filters" class="row"><select id="group" aria-label="样本范围"><option value="dom">抖音实录</option><option value="all">全部样本</option><option value="portrait">所有竖屏</option><option value="audio">有声样本</option><option value="1">第 1 组</option><option value="2">第 2 组</option><option value="3">第 3 组</option></select><button id="reset">重置</button></div>
+<small id="count"></small><div id="cards" class="cards"></div>
+<p>音画对照用 74 组时间偏移。数字越小，原位越容易区分。没有测试音乐品质、播放完成率或因果关系。分享数为 12 月 20 日页面显示值，缺播放分母。竖屏长片的首尾各取约 24 秒，末段不另计样本。</p></section>
+</main>
+<script>
+const D=@@DATA@@;
+const $=s=>document.getElementById(s),v=$('v'),song=$('song'),cut=$('cut'),err=$('error');
+let scene,mode,entry=0,ctx,src,version=0,custom,customPeaks;
+const buffers={};
+const options={
+wall:[['基准','计分牌和球沿用原回弹，约 57.76 毫秒减半。试着预判黑墙会怎样。'],['短反馈','30 毫秒。注意计分牌边缘，动作时刻没动。'],['长反馈','225.22 毫秒。看连击时两次回弹有没有接在一起。'],['数彩砖','保留基准回弹，按实际砖块状态显示剩余数量。'],['讲规则','只在计数版上改顶栏。剩 10 块时说出清零的结果。']],
+gold:[['基准','沿用两条不同的曲线。注意亮圈能否跟到下一次冲击。'],['短反馈','30 毫秒。粒子轨迹不动，光圈与闪光更快消退。'],['长反馈','225.22 毫秒。比较末次冲击后，亮圈还能停留多久。']]};
+function select(i){
+ mode=i; v.style.left=(-100*i)+'%';
+ [...$('modes').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ $('desc').textContent=options[scene][i][1]
+}
+function sceneChange(k){
+ v.pause();stopMix();scene=k;let opt=options[k];
+ $('wall').setAttribute('aria-pressed',k==='wall');$('gold').setAttribute('aria-pressed',k==='gold');
+ $('question').textContent=k==='wall'?'最后一块碎掉，会发生什么？':'冲击过后，光应该留多久？';
+ $('modes').replaceChildren(...opt.map(([label],i)=>{let b=document.createElement('button');b.textContent=label;b.onclick=()=>select(i);return b}));
+ v.style.width=100*opt.length+'%';v.src='data:video/mp4;base64,'+D.videos[k];select(0);
+ $('marks').innerHTML=D.events[k].map(t=>'<i style="left:'+100*t/360+'%"></i>').join('');
+ updateCut();clock()
+}
+function clock(){
+ let f=Math.min(359,Math.floor(v.currentTime*60+.001)),n=D.events[scene].filter(t=>t<=f).length;
+ $('seek').value=f;$('clock').textContent=(f/60).toFixed(2)+' / 6 s';
+ $('state').textContent=scene==='wall'?'已碎 '+n+' / 15 块':'冲击 '+n+' / 4';
+ $('play').textContent=v.paused?'▶ 播放':'Ⅱ 暂停'
+}
+function draw(){clock();if(!v.paused)requestAnimationFrame(draw)}
+function stopMix(){version++;if(src){src.stop();src.disconnect();src=null}}
+function time(f){v.pause();stopMix();v.currentTime=(Math.min(359,Math.max(f,0))+.08)/60;clock()}
+async function syncMix(){
+ stopMix();let id=version,key=song.value;
+ if(!key||v.paused||v.ended)return;
+ try{
+ if(key!=='own'&&!buffers[key]){
+ let arr=Uint8Array.from(atob(D.songs[key]),c=>c.charCodeAt(0));
+ buffers[key]=await ctx.decodeAudioData(arr.buffer)
+ }
+ if(id!==version||v.paused)return;
+ src=ctx.createBufferSource();src.buffer=key==='own'?custom:buffers[key];
+ let gain=ctx.createGain();gain.gain.value=.55;src.connect(gain).connect(ctx.destination);
+ src.start(0,entry/60+v.currentTime,Math.max(0,6-v.currentTime))
+ }catch(e){err.textContent='音频解码失败，请切换原混音。'}
+}
+function audioReady(){if(!ctx)ctx=new AudioContext();ctx.resume()}
+function play(){
+ err.textContent='';if(!v.paused){v.pause();return}
+ if(v.ended||v.currentTime>=5.99)v.currentTime=0;
+ if(song.value)audioReady();
+ v.play().catch(e=>{if(e.name!=='AbortError')err.textContent='请下载后用支持 H.264 的浏览器打开。'})
+}
+function fit(h,p,o){
+ let lo=0,hi=p.length;
+ while(lo<hi){let mid=(lo+hi)>>1;if(p[mid]<o)lo=mid+1;else hi=mid}
+ let i=lo,num=0,pairs=[];
+ for(let t of h){while(i<p.length&&p[i]<t+o-3)i++;if(i<p.length&&p[i]<o+360&&p[i]<=t+o+3){pairs.push([t,p[i]]);i++;num++}}
+ let at=h.at(-1)+o,dist=Infinity;for(let j=lo;j<p.length&&p[j]<o+360;j++)dist=Math.min(dist,Math.abs(p[j]-at));
+ return {o,num,dist,pairs}
+}
+let choice=null;
+$('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify({scene,variant:options[scene][mode][0],fps:60,frames:360,source_frame:scene==='wall'?450:690,
+ events:D.events[scene],music:song.value||'original_mix',cut:song.value?cut.value:null,
+ start_frame:choice?.o??null,nearest_last_frames:choice?.dist??null,pairs:choice?.pairs??[]},null,2)],{type:'application/json'});
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=scene+'-edit.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+};
+function updateCut(){
+ choice=null;
+ stopMix();let key=song.value;cut.disabled=!key;v.muted=!!key;
+ if(!key){cut.options[0].textContent="固定 8.60 秒";$('musicInfo').textContent='含原片音乐和音效。可切到工程曲或导入音频。';return}
+ let own=key==='own',p=own?customPeaks:D.peaks[key],h=D.events[scene];
+ let max=own?Math.floor((custom.duration-6)*60):546,base=Math.min(516,max);
+ cut.options[0].textContent='固定 '+(base/60).toFixed(2)+' 秒';
+ let list=[fit(h,p,base)];
+ if(cut.value!=='fixed'){
+ for(let o=own?0:486;o<=max;o++)list.push(fit(h,p,o));
+ list.sort((a,b)=>(cut.value==='last'?a.dist-b.dist:0)||b.num-a.num||Math.abs(a.o-base)-Math.abs(b.o-base))
+ }
+ let win=list[0];choice=win;entry=win.o;
+ $('musicInfo').textContent='从 '+(entry/60).toFixed(3)+' 秒进入 · 对上 '+win.num+' / '+h.length+' 次 · 末次'+(isFinite(win.dist)?'相差 '+win.dist+' 帧':'未找到声音突起');
+ if(!v.paused)syncMix()
+}
+$('file').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return;v.pause();audioReady();err.textContent='正在分析…';
+ try{
+ let b=await ctx.decodeAudioData(await f.arrayBuffer());if(b.duration<6)throw Error();
+ const x=b.getChannelData(0),step=Math.round(b.sampleRate/100),r=[];let old=0;
+ for(let i=0;i+step<x.length;i+=step){
+ let s=0;for(let j=i;j<i+step;j++)s+=x[j]*x[j];let y=Math.sqrt(s/step);r.push(y-old);old=y}
+ let q=r.filter((a,i)=>a>0&&a>r[i-1]&&a>=r[i+1]).sort((a,b)=>b-a);
+ let gate=q[Math.floor(q.length*.25)],p=[];
+ for(let i=1;i<r.length-1;i++)if(r[i]>=gate&&r[i]>r[i-1]&&r[i]>=r[i+1]&&(!p.length||i-p.at(-1)>=12))p.push(i);
+ if(!p.length)throw Error();
+ customPeaks=p.map(i=>Math.round(i*step/b.sampleRate*60));custom=b;
+ if(!song.querySelector('[value=own]'))song.add(new Option('自己的音乐','own'));
+ song.value='own';cut.value='last';updateCut();err.textContent=''
+ }catch(e){err.textContent='请选至少 6 秒、有明显起音且浏览器能解码的音频。'}
+};
+v.onplaying=()=>{syncMix();draw()};v.onpause=v.onended=()=>{stopMix();clock()};v.onwaiting=stopMix;v.onseeked=clock;
+song.onchange=()=>{if(song.value)audioReady();updateCut()};cut.onchange=updateCut;
+$('wall').onclick=()=>sceneChange('wall');$('gold').onclick=()=>sceneChange('gold');
+$('screen').onclick=$('play').onclick=play;$('again').onclick=()=>{time(0);play()};
+$('before').onclick=()=>time(D.events[scene].at(-1)-12);$('seek').oninput=e=>time(+e.target.value);
+$('prev').onclick=()=>time(+$('seek').value-1);$('next').onclick=()=>time(+$('seek').value+1);
+const pct=n=>(100*n).toFixed(1)+'%',features=['area','net','motion','duty'];
+for(let r of D.rows)r.rank=features.map(k=>D.rows.filter(s=>s[k]<r[k]).length+(D.rows.filter(s=>s[k]===r[k]).length+1)/2);
+function dist(a,b){return a.rank.reduce((z,t,i)=>z+(t-b.rank[i])**2,0)}
+function preview(r){return '<img alt="五个时间点" src="data:image/jpeg;base64,'+r.img+'"><small>范围 '+pct(r.area)+'　时间分布 '+pct(r.duty)+(r.ties==null?'':'　错位持平或更高 '+r.ties+'/74')+'</small>'}
+function render(ref){
+ let g=$('group').value,rows=D.rows.filter(r=>g==='all'||g==='dom'&&r.share||g==='portrait'&&r.height>r.width||g==='audio'&&r.ties!=null||r.cluster===+g);
+ if(ref)rows.sort((a,b)=>dist(a,ref)-dist(b,ref));
+ $('count').textContent=rows.length+' 段'+(ref?' · 按与「'+ref.title+'」的接近程度排列':'');
+ $('cards').replaceChildren(...rows.map(r=>{
+ let card=document.createElement('article'),tail=D.tail.find(t=>t.id===r.id);
+ card.innerHTML='<small>'+r.group+'　/　第 '+r.cluster+' 组　·　'+r.width+' × '+r.height+'</small><br><strong>'+r.title+'</strong>'+preview(r)+(tail?'<p>结尾约 24 秒</p>'+preview(tail):'')+'<p>'+(r.share?'页面分享 '+r.share+'　':'')+(r.ref.startsWith('https:')?'<a target="_blank" rel="noopener" href="'+r.ref+'">来源 ↗</a>':'项目内样片')+'</p><button>看相似</button>';
+ card.querySelector('button').onclick=()=>{$('group').value='all';render(r);$('filters').scrollIntoView()};return card
+ }))
+}
+$('group').onchange=()=>render();$('reset').onclick=()=>{$('group').value='dom';render()};sceneChange('wall');render()
+</script></html>

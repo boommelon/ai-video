@@ -1,0 +1,60 @@
+{
+  "line": "B",
+  "audience": "第一次刷到的视频观众",
+  "blind_test": [],
+  "id": "pendulum-reference",
+  "evidence_kind": "retrospective; local reference sequential frames, condensed as structure only",
+  "theme": "两件相连的东西，一方停止回应会改变另一方",
+  "opening_question": "一只停了，为什么另一只也越来越慢？",
+  "beats": [
+    {
+      "role": "hook",
+      "start_s": 0,
+      "end_s": 2,
+      "who": "两只双色钟摆",
+      "action": "一只停止，另一只继续摆",
+      "visible_result": "动与不动同框",
+      "continuity": "共同横梁、左右位置和颜色"
+    },
+    {
+      "role": "cause",
+      "start_s": 2,
+      "end_s": 5,
+      "who": "同一对钟摆",
+      "action": "回放两只通过横梁交换微小扰动",
+      "visible_result": "两边从错开走到同频",
+      "continuity": "同一横梁与颜色"
+    },
+    {
+      "role": "payoff",
+      "start_s": 5,
+      "end_s": 8,
+      "who": "两只钟摆",
+      "action": "一只停止后另一只摆幅衰减",
+      "visible_result": "相同机位里两只最终都不动",
+      "continuity": "同一横梁与颜色"
+    }
+  ],
+  "desk_review": {
+    "opening_legible": {
+      "yes": true,
+      "evidence": "前两秒两摆同框，明显一动一停。"
+    },
+    "cause_in_frame": {
+      "yes": true,
+      "evidence": "横梁贯穿可辨识画面，特写补上联系；这一判断来自对标时序帧，不是新盲测。"
+    },
+    "action_before_payoff": {
+      "yes": true,
+      "evidence": "后段先看到右摆停，再看到左摆幅度减小。"
+    },
+    "same_subject_across_cut": {
+      "yes": true,
+      "evidence": "返回同构图，双色锚点不换。"
+    },
+    "ending_choice_visible": {
+      "yes": true,
+      "evidence": "结尾一只停止、另一只的摆幅变小可见；本例的结尾是主体状态，不是人作选择。"
+    }
+  }
+}

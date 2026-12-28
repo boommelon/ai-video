@@ -1,0 +1,4 @@
+interface:
+  display_name: "B 线 Vibe Coding 大赏编剧"
+  short_description: "从现象、感受和玩法里找题，把代码产生的变化写成可试读的视听脚本"
+  default_prompt: "用 $b-vibe-story 为 Vibe Coding 大赏找题，写出观众想一直看或听下去的变化。"

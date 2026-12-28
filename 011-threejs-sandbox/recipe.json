@@ -1,0 +1,185 @@
+{
+  "recipe_version": "v3.0",
+  "episode_id": "011-threejs-sandbox",
+  "topic": "WebGL 3D刚体物理碰撞沙盒：一颗钢球触发多米诺连锁坍塌",
+  "generated_at": "2026-12-06T14:29:58",
+  "aspect": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "selected_cluster": {
+    "cluster_id": 4,
+    "auto_label": "AI编码实机演示 / WebGL_3D沙盒 / 一镜到底录屏",
+    "stage_mode": "threejs_sandbox",
+    "router_score": 3.914,
+    "breakdown": {
+      "perf_score": 1.097,
+      "topic_score": 1.6667,
+      "aspect_adj": 0.35,
+      "code_adj": 0.8,
+      "collision_penalty": 0.0,
+      "collision_reasons": []
+    },
+    "rel_stats": {
+      "n": 3,
+      "p10": 1.514,
+      "p50": 1.754,
+      "p90": 2.567
+    },
+    "top_style_tags": [
+      "AI编码实机演示",
+      "WebGL_3D沙盒",
+      "一镜到底录屏",
+      "物理破坏",
+      "无旁白",
+      "数学可视化"
+    ],
+    "exemplars": []
+  },
+  "dimensions": {
+    "narrative": {
+      "hook_mechanism": "开场直接呈现写实风湖畔3D场景，4秒内切入炮击木屋物理破坏",
+      "narrative_topology": "一镜到底实机演示型：全景巡航→近距炮击木屋→跨湖长距离转场→远距轰炸石塔→全景收尾",
+      "ending_mode": "拉远回归湖畔全景自然收束，无口播或片尾导流",
+      "target_duration_sec": 24.0
+    },
+    "voice": {
+      "voice_presence": "无旁白纯实机演示",
+      "target_rate_chars_per_sec": 0.19,
+      "pause_policy": {
+        "mode": "preserve_natural",
+        "min_gap": 0.05,
+        "long_gap_threshold": 0.35,
+        "long_gap_scale": 1.0,
+        "max_gap": 2.0
+      },
+      "tts_speed": 1.02,
+      "instruct_prompt": "You are a helpful assistant. 用冷静克制、充满现场观察感的简短中文科技旁白语气解说，干净利落<|endofprompt|>"
+    },
+    "audio_design": {
+      "bgm_style": "sandbox_foley",
+      "bpm": 119.0,
+      "bgm_gain_db": -26.0,
+      "duck_depth": 0.55,
+      "sfx_paradigm": "physics_impact",
+      "audio_dramaturgy": "随两次炮击破坏节点形成声压起伏，其余时段保持环境沉浸",
+      "ace_step_caption": "minimal atmospheric low synth pulse and subtle mechanical tension, clean spacious mix, 119 bpm, no vocals"
+    },
+    "direction": {
+      "camera_grammar": "自由游戏视角漫游推拉（0剪辑一镜到底，cuts_per_min=0）",
+      "motion_driver": "鼠标键盘实时交互驱动的3D自由相机航行与刚体物理坍塌",
+      "transition_logic": "无剪辑转场，依靠3D空间内连续飞行运镜衔接两个靶标区域",
+      "target_cuts_per_min": 1.679,
+      "transition_sec": 0.0
+    },
+    "visual_stage": {
+      "stage_mode": "threejs_sandbox",
+      "backdrop_mode": "sandbox_studio",
+      "hud_mode": "none",
+      "render_dimension": "浏览器WebGL/Three.js实时3D渲染",
+      "color_palette": {
+        "bg": "#0F172A",
+        "fg": "#F8FAFC",
+        "accent": "#F59E0B",
+        "secondary": "#38BDF8",
+        "highlight": "#FDE047"
+      }
+    },
+    "typography_cover": {
+      "typography_style": "画面无额外包装字幕，仅保留极小游戏内控制提示文字",
+      "subtitle_mode": "stroke_dark",
+      "highlight_craft": "无后期文字强调，靠烟尘粒子与物理碎块吸引视线",
+      "safe_zone_policy": "full_frame_clean"
+    },
+    "engineering": {
+      "code_harness_recipe": "AI代码生成WebGL/Three.js物理沙盒游戏 + macOS全屏浏览器录屏直出",
+      "asset_dependency": 0,
+      "reusable_primitives": [
+        "WebGL实时水面反射着色器",
+        "刚体破碎与烟雾粒子系统",
+        "自由相机巡航控制"
+      ]
+    }
+  },
+  "bucket_targets": {
+    "v_bright": {
+      "n": 6,
+      "p10": 0.136,
+      "p50": 0.213,
+      "p90": 0.366
+    },
+    "v_dark_ratio": {
+      "n": 6,
+      "p10": 0.301,
+      "p50": 0.552,
+      "p90": 0.734
+    },
+    "negative_space_ratio": {
+      "n": 6,
+      "p10": 0.58,
+      "p50": 0.762,
+      "p90": 0.825
+    },
+    "cuts_per_min": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 1.679,
+      "p90": 9.233
+    },
+    "shot_pace_slope": {
+      "n": 6,
+      "p10": -27.225,
+      "p50": -13.58,
+      "p90": -3.39
+    },
+    "v_motion": {
+      "n": 6,
+      "p10": 0.018,
+      "p50": 0.022,
+      "p90": 0.03
+    },
+    "v_static_ratio": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 0.028,
+      "p90": 0.113
+    },
+    "a_bpm": {
+      "n": 6,
+      "p10": 79.6,
+      "p50": 119.05,
+      "p90": 145.05
+    },
+    "a_voice_snr_proxy": {
+      "n": 6,
+      "p10": 1.716,
+      "p50": 4.526,
+      "p90": 6.659
+    },
+    "audio_drop_count": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 1.5
+    },
+    "asr_rate_active": {
+      "n": 4,
+      "p10": 0.0,
+      "p50": 0.193,
+      "p90": 1.67
+    },
+    "pause_gt_0_5s_ratio": {
+      "n": 3,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 0.0
+    },
+    "vertical_ratio": 0.33,
+    "audio_drop_per_min": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 2.997
+    }
+  }
+}

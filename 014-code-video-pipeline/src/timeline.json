@@ -1,0 +1,207 @@
+{
+  "id": "014_code_video_pipeline",
+  "title": "发视频翻车后，我用代码搭了防翻车AI产线",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationSec": 56.28,
+  "audioFile": "mix_014_code_video_pipeline.wav",
+  "lufs": null,
+  "segments": [
+    {
+      "id": "s1_crash",
+      "t": 0.0,
+      "scene": "shot1_real_crash",
+      "label": "01 // 真实翻车现场",
+      "transitionSec": 0.3
+    },
+    {
+      "id": "s2_rework",
+      "t": 8.1,
+      "scene": "shot2_rework_hell",
+      "label": "02 // 返工死循环",
+      "transitionSec": 0.3
+    },
+    {
+      "id": "s3_live_diff",
+      "t": 16.29,
+      "scene": "shot3_filmstrip_diff",
+      "label": "03 // 改一句只重录一句",
+      "transitionSec": 0.3
+    },
+    {
+      "id": "s4_gate_catch",
+      "t": 27.07,
+      "scene": "shot4_receipt_gate",
+      "label": "04 // 机器抓包反杀",
+      "transitionSec": 0.3
+    },
+    {
+      "id": "s5_zero_edit",
+      "t": 37.11,
+      "scene": "shot5_zero_jianying",
+      "label": "05 // 一秒剪映没开",
+      "transitionSec": 0.3
+    },
+    {
+      "id": "s6_poster_cta",
+      "t": 46.25,
+      "scene": "shot6_poster_outro",
+      "label": "06 // 防翻车清单",
+      "transitionSec": 0.3
+    }
+  ],
+  "beats": [
+    {
+      "t": 0.0,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 8.1,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 16.29,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 27.07,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 37.11,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 46.25,
+      "strength": 1.0,
+      "kind": "downbeat"
+    }
+  ],
+  "cues": [
+    {
+      "id": "c1",
+      "t0": 0.0,
+      "t1": 5.3,
+      "text": "昨天刚发一条视频，封面直接被平台横裁掉一半，首帧还一片惨白",
+      "keywords": [
+        "横裁掉一半",
+        "一片惨白"
+      ]
+    },
+    {
+      "id": "c2",
+      "t0": 5.3,
+      "t1": 8.16,
+      "text": "折腾三小时返工，最后还是翻了车。",
+      "keywords": [
+        "三小时返工",
+        "翻了车"
+      ]
+    },
+    {
+      "id": "c3",
+      "t0": 8.16,
+      "t1": 12.24,
+      "text": "那一刻我彻底想明白：做视频最耗命的根本不是剪辑",
+      "keywords": [
+        "根本不是剪辑"
+      ]
+    },
+    {
+      "id": "c4",
+      "t0": 12.24,
+      "t1": 16.35,
+      "text": "而是每次改一句台词，全流程就得靠人肉重来一遍。",
+      "keywords": [
+        "改一句台词",
+        "人肉重来"
+      ]
+    },
+    {
+      "id": "c5",
+      "t0": 16.35,
+      "t1": 21.24,
+      "text": "所以我把整条视频写成了代码工程：今天现场只改这一句台词",
+      "keywords": [
+        "代码工程",
+        "只改这一句"
+      ]
+    },
+    {
+      "id": "c6",
+      "t0": 21.24,
+      "t1": 27.13,
+      "text": "家里 3060 自动跳过没改的五句，零 API 费重录并逐字锁死转场。",
+      "keywords": [
+        "自动跳过",
+        "零 API 费",
+        "锁死转场"
+      ]
+    },
+    {
+      "id": "c7",
+      "t0": 27.13,
+      "t1": 32.89,
+      "text": "最狠的是出片前它先给自己做体检——昨天坑过我的首帧发白、封面裁切",
+      "keywords": [
+        "给自己做体检",
+        "首帧发白",
+        "封面裁切"
+      ]
+    },
+    {
+      "id": "c8",
+      "t0": 32.89,
+      "t1": 37.17,
+      "text": "连小红书敏感词，门禁直接亮红灯拦停并自动修好。",
+      "keywords": [
+        "亮红灯拦停",
+        "自动修好"
+      ]
+    },
+    {
+      "id": "c9",
+      "t0": 37.17,
+      "t1": 40.93,
+      "text": "B 站和小红书草稿也自动填好，只等你最后确认。",
+      "keywords": [
+        "草稿自动填好"
+      ]
+    },
+    {
+      "id": "c10",
+      "t0": 40.93,
+      "t1": 46.31,
+      "text": "没错，你现在看的这条片子，从翻车到重出，我一秒剪映都没开。",
+      "keywords": [
+        "一秒剪映都没开"
+      ]
+    },
+    {
+      "id": "c11",
+      "t0": 46.31,
+      "t1": 50.94,
+      "text": "把三小时人肉返工压成三分钟全自动，零订阅费还不怕漏检。",
+      "keywords": [
+        "三分钟全自动",
+        "不怕漏检"
+      ]
+    },
+    {
+      "id": "c12",
+      "t0": 50.94,
+      "t1": 56.2,
+      "text": "整套防翻车代码视频清单放评论区了，想要同款欢迎交流。",
+      "keywords": [
+        "防翻车",
+        "欢迎交流"
+      ]
+    }
+  ]
+}

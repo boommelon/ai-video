@@ -1,0 +1,359 @@
+{
+  "schema_version": "2.0",
+  "updated_at": "2026-12-19",
+  "anti_repetition_rule": "New videos MUST NOT reuse the same primary style_skin or exact (surface + telemetry + typography + metaphor) atom combo as any of the last 3 episodes.",
+  "explanation_choices_file": "directions.json",
+  "selection_order": "Choose a way to show the cause first. Compare layout, where the viewer looks and what the words do. Surface alone is not a new direction.",
+  "style_skins_file": "skins.json",
+  "style_skins": [
+    "risograph_editorial",
+    "bauhaus_constructivist",
+    "braun_hardware_panel",
+    "sumie_ink_scroll",
+    "cutpaper_shadowbox",
+    "analog_film_35mm",
+    "klein_blueprint_cad",
+    "pop_manga_zine"
+  ],
+  "slots": {
+    "surface": [
+      {
+        "id": "risograph_editorial",
+        "name": "二色丝网孔版印刷",
+        "palette_family": "warm_print",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Warm cotton stock with soy-ink fluorescent pink & cobalt overprint, subtle misregistration, halftone dot ramps"
+      },
+      {
+        "id": "bauhaus_constructivist",
+        "name": "瑞士粗野构成主义海报",
+        "palette_family": "signal_vermilion",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Heavy newsprint, signal vermilion blocks, diagonal structural wedges, razor Swiss grid rules"
+      },
+      {
+        "id": "braun_hardware_panel",
+        "name": "博朗 / TE 工业物理面板",
+        "palette_family": "dieter_rams_warm",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Anodized warm aluminum, recessed OLED bezel wells, tactile orange dial switches, LED tick strips"
+      },
+      {
+        "id": "sumie_ink_scroll",
+        "name": "东方宣纸水墨版画",
+        "palette_family": "xuan_paper_ink",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Xuan paper fibers, layered pine-soot ink washes, mineral indigo mist, cinnabar stamp seal"
+      },
+      {
+        "id": "cutpaper_shadowbox",
+        "name": "多层立体剪纸影盒",
+        "palette_family": "diorama_sage_terracotta",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Museum diorama stacked cardstock silhouettes casting deep directional shadows under warm spotlight"
+      },
+      {
+        "id": "analog_film_35mm",
+        "name": "Kodak 35mm 暖胶片暗房",
+        "palette_family": "kodak_warm_noir",
+        "modules": ["skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_skin_surface / SkinBackdrop",
+        "vibe": "Sprocket-framed warm darkroom stock, amber halation glow, projector gate weave"
+      },
+      {
+        "id": "daylight_concrete",
+        "name": "日光暖灰建筑水泥台面",
+        "palette_family": "daylight_neutral",
+        "modules": ["surfaces.py"],
+        "fn": "render_surface_daylight_concrete",
+        "vibe": "Apple / Dieter Rams industrial daylight studio with subtle stone grain & 45-deg sunlight falloff"
+      },
+      {
+        "id": "klein_blueprint",
+        "name": "国际克莱因蓝建筑工程蓝图",
+        "palette_family": "klein_blue",
+        "modules": ["surfaces.py", "skins_py.py", "_lib/src/StyleSkins.tsx"],
+        "fn": "render_surface_klein_blueprint / SkinBackdrop",
+        "vibe": "Architectural cyanotype CAD blueprint with crisp white primary/sub grids and drafting ticks"
+      },
+      {
+        "id": "swiss_porcelain",
+        "name": "瑞士奶白棉纸 / 白瓷展厅画布",
+        "palette_family": "daylight_paper",
+        "modules": ["surfaces.py"],
+        "fn": "render_surface_swiss_porcelain",
+        "vibe": "Uncoated archival off-white cotton paper with hairline Swiss baseline rules & subtle fiber texture"
+      },
+      {
+        "id": "pop_manga_zine",
+        "name": "波普丝网漫画杂志",
+        "palette_family": "pop_primary",
+        "modules": ["skins_py.py", "comic_pop_kit.tsx", "_lib/src/StyleSkins.tsx"],
+        "fn": "HalftoneLayer + PrintGrainOverlay / SkinBackdrop",
+        "vibe": "High-energy print comic zine with Ben-Day halftone, thick ink contours & hard offset shadows"
+      }
+    ],
+    "telemetry": [
+      {
+        "id": "swiss_hairline_header",
+        "name": "瑞士极细通栏无框排印头",
+        "replaces": "top_left_rounded_pill",
+        "status": "deprecated_default",
+        "ban_note": "2026-12-19 所有者实审驳回：仍带后台仪表盘感（XX // 英文 + SCORE PTS），严禁作为 B 线默认顶栏，仅限 A 线严肃实证/工程报告按需显式选用。",
+        "module": "telemetry.py",
+        "fn": "draw_swiss_hairline_header",
+        "vibe": "Legacy hairline header (deprecated as default chrome)"
+      },
+      {
+        "id": "telop_action_sticker",
+        "name": "日综 Telop 贴动作吐槽签 & 漫画汗滴",
+        "replaces": "swiss_hairline_header",
+        "module": "comic_pop_kit.tsx",
+        "fn": "TelopTag + MangaSweatDrop + ComicBurst",
+        "vibe": "Zero static header bar — inner-voice captions, sweat drops & starbursts hug the actor & impact points"
+      },
+      {
+        "id": "character_paddle_reactions",
+        "name": "拟人化表情道具（飙汗/惊呆/戴墨镜）",
+        "replaces": "passive_metric_counter",
+        "module": "comic_pop_kit.tsx",
+        "fn": "CharacterPaddle",
+        "vibe": "Tells the emotional arc visually without subtitles: panicked sweat -> shocked -> sunglasses smirk"
+      },
+      {
+        "id": "expressive_actor_rig",
+        "name": "通用七态表情角色与视线追踪",
+        "replaces": "static_icon_placeholder",
+        "module": "_lib/src/AnimationCraft.tsx",
+        "fn": "ExpressiveActor",
+        "vibe": "Universal articulated character with 7 emotions (focused/struggling/shocked/eureka/smug/exhausted/serene), blinking, gaze tracking & grounded contact shadow"
+      },
+      {
+        "id": "arch_leader_callout",
+        "name": "45° 建筑图纸斜折引出标注线",
+        "replaces": "floating_speech_pill",
+        "module": "telemetry.py",
+        "fn": "draw_arch_leader_callout",
+        "vibe": "Architectural 45-deg drafting leader line with precision crosshair dot and frameless caption"
+      },
+      {
+        "id": "film_edge_code",
+        "name": "35mm 胶片侧边竖排工程码",
+        "replaces": "corner_badge",
+        "module": "telemetry.py",
+        "fn": "draw_film_edge_code",
+        "vibe": "Vertical monospace film/drafting margin stamp tucked cleanly along the left bleed"
+      }
+    ],
+    "typography": [
+      {
+        "id": "behind_subject_giant",
+        "name": "巨幅出血背景大字（物体遮挡景深）",
+        "replaces": "small_floating_subtitle",
+        "module": "typography.py",
+        "fn": "draw_behind_subject_giant",
+        "vibe": "Oversized monumental typography printed onto the stage surface behind foreground objects"
+      },
+      {
+        "id": "editorial_split_quote",
+        "name": "杂志跨栏无框排印 + 实心高亮色条",
+        "replaces": "centered_frosted_glass_box",
+        "module": "typography.py",
+        "fn": "draw_editorial_split_quote",
+        "vibe": "Frameless Swiss/editorial kinetic typography with solid safety-orange/Klein-blue highlight bar"
+      },
+      {
+        "id": "ransom_tiles_decimal_dot",
+        "name": "勒索信拼贴字块（圆形低位小数点 + 锯齿切边）",
+        "replaces": "generic_end_badge",
+        "module": "comic_pop_kit.tsx",
+        "fn": "RansomTiles",
+        "vibe": "Cut-paper skewed individual character tiles with hard ink offset shadows & circular decimal dot"
+      },
+      {
+        "id": "cleaved_score_slash",
+        "name": "闪电一刀劈裂任意数值/旧认知",
+        "replaces": "fade_out_number",
+        "module": "comic_pop_kit.tsx",
+        "fn": "SlicedValue (alias SlicedScore83)",
+        "vibe": "Physically cleaves any stuck score/word in half diagonally along a comic slash seam"
+      },
+      {
+        "id": "diagonal_manga_split",
+        "name": "三格斜切连环漫分屏 + Ben-Day 半调网点",
+        "replaces": "centered_single_card_layout",
+        "module": "comic_pop_kit.tsx",
+        "fn": "HalftoneLayer + SpeedLinesBurst",
+        "vibe": "Breaks vertical 9:16 symmetry with staggered diagonal comic gutters & silkscreen grain"
+      },
+      {
+        "id": "skin_stamp_and_callout",
+        "name": "全皮肤自适应印章 / 引注 / 标题排印",
+        "replaces": "hardcoded_pill_badge",
+        "module": "_lib/src/StyleSkins.tsx",
+        "fn": "SkinStamp + SkinCallout + SkinHeadline",
+        "vibe": "Automatically morphs chrome between Riso misreg badge, cinnabar seal, Braun keycap, film frame stamp, blueprint leader & comic sticker"
+      }
+    ],
+    "metaphor": [
+      {
+        "id": "wall_and_gap",
+        "name": "障壁与缝隙（硬刚 vs 破局）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "WallAndGapMetaphor",
+        "silent_meaning": "Brute force repeatedly bounces off armored wall accumulating cracks/stress; pulling back reveals hidden gap for effortless rear collapse"
+      },
+      {
+        "id": "leverage_scale",
+        "name": "支点杠杆天平（蛮力堆量 vs 借力撬动）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "LeverageScaleMetaphor",
+        "silent_meaning": "Sliding fulcrum / far-arm placement lets one tiny bright unit lift five heavy brute blocks via damped rigid-beam physics"
+      },
+      {
+        "id": "domino_cascade",
+        "name": "几何倍增连锁多米诺（复利 / 微习惯）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "DominoCascadeMetaphor",
+        "silent_meaning": "One tiny tap triggers an exponentially taller chain reaction culminating in a monumental monolith slam"
+      },
+      {
+        "id": "signal_prism",
+        "name": "棱镜分离噪声与信号（去芜存菁 / 拆解本质）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "SignalPrismMetaphor",
+        "silent_meaning": "Chaotic swarming noise strikes a clear prism lens and refracts into calm ordered parallel signal tracks"
+      },
+      {
+        "id": "orbit_escape",
+        "name": "死循环车辙与逃逸轨道（破内耗 / 跃迁）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "OrbitEscapeMetaphor",
+        "silent_meaning": "Actor wears down a circular rut loop with exhaustion sparks until a timed tangent nudge launches it onto an upward escape spiral"
+      },
+      {
+        "id": "iceberg_cross_section",
+        "name": "冰山切面隐藏体量（表象 vs 冰下代价）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "IcebergCrossSectionMetaphor",
+        "silent_meaning": "Living waterline pan reveals the small visible tip is supported by a monumental hidden submerged structure"
+      },
+      {
+        "id": "xray_lens_reveal",
+        "name": "光学透视镜剥离表象（现象 vs 底层机制）",
+        "module": "_lib/src/MetaphorStages.tsx",
+        "fn": "XRayLensReveal",
+        "silent_meaning": "A sweeping precision aperture slices the exact same frame between glossy surface illusion and underlying mechanism"
+      }
+    ],
+    "animation": [
+      {
+        "id": "disney_squash_anticipation",
+        "name": "体积守恒挤压拉伸 + 四相蓄力过冲",
+        "module": "_lib/src/AnimationCraft.tsx",
+        "fn": "squashStretch + impactSquash + anticipationPunch",
+        "vibe": "Anticipation pull-back -> explosive snap -> overshoot -> damped settle with sx*sy===1 volume conservation"
+      },
+      {
+        "id": "hit_stop_and_smear",
+        "name": "纯函数顿帧冲击 + 速度残影拖尾",
+        "module": "_lib/src/AnimationCraft.tsx",
+        "fn": "hitStopFrame + SmearTrail",
+        "vibe": "2-4 frame tactile actor freeze on collision while sparks/shake keep firing, plus velocity-aligned smear ghosts"
+      },
+      {
+        "id": "ink_boil_and_on_twos",
+        "name": "12fps 手绘墨线沸腾颤动（On Twos）",
+        "module": "_lib/src/AnimationCraft.tsx",
+        "fn": "InkBoilWrap",
+        "vibe": "Quantized subtle contour wobble making clean vector geometry feel tactile and hand-drawn"
+      },
+      {
+        "id": "parallax_diorama_camera",
+        "name": "多层景深视差舞台 + 动态呼吸/荷兰角摄影机",
+        "module": "_lib/src/AnimationCraft.tsx",
+        "fn": "ParallaxDiorama + DynamicCameraRig + GroundShadow",
+        "vibe": "True foreground/midground/background parallax separation, grounded contact shadows & beat-synced dolly/dutch recoil"
+      }
+    ],
+    "transition": [
+      {
+        "id": "invert_beat_flash",
+        "name": "重拍 2 帧黑白反色核爆闪切",
+        "module": "transitions.py",
+        "fn": "apply_invert_beat_flash",
+        "vibe": "High-impact 2-frame photographic negative inversion synced to beat drop"
+      },
+      {
+        "id": "blueprint_curtain",
+        "name": "工程蓝图拉帘物种硬切",
+        "module": "transitions.py",
+        "fn": "apply_blueprint_curtain",
+        "vibe": "Razor-sharp drafting ruler wipe slicing cleanly between two visual worlds"
+      },
+      {
+        "id": "skin_transition_wipe",
+        "name": "六式物种硬切转场（斜刀/光圈/套色错位/折纸/标尺/胶片闪）",
+        "module": "_lib/src/StyleSkins.tsx",
+        "fn": "SkinTransitionWipe",
+        "vibe": "Deterministic transition wipes matched to visual species: diagonal_slash, iris_aperture, riso_misreg, paper_fold, ruler_sweep, film_flash"
+      }
+    ]
+  },
+  "recipe_history": [
+    {
+      "episode": "b003",
+      "style_skin": "obsidian_dark_particles",
+      "atoms": ["obsidian_dark_particles", "top_center_serif", "centered_quote"],
+      "note": "Legacy dark screensaver — banned from repetition"
+    },
+    {
+      "episode": "b004_v2_daylight_blueprint",
+      "style_skin": "klein_blueprint_cad",
+      "atoms": [
+        "daylight_concrete",
+        "klein_blueprint",
+        "swiss_porcelain",
+        "swiss_hairline_header",
+        "arch_leader_callout",
+        "film_edge_code",
+        "behind_subject_giant",
+        "editorial_split_quote",
+        "rubber_stamp_seal",
+        "invert_beat_flash",
+        "blueprint_curtain"
+      ],
+      "note": "Rejected in Gate 2 review: swiss_hairline_header still felt like a sterile dashboard bar"
+    },
+    {
+      "episode": "b004_v3_comic_c_persona5",
+      "style_skin": "pop_manga_zine",
+      "atoms": [
+        "pop_manga_zine",
+        "diagonal_manga_split",
+        "telop_action_sticker",
+        "character_paddle_reactions",
+        "ransom_tiles_decimal_dot",
+        "cleaved_score_slash",
+        "invert_beat_flash"
+      ],
+      "note": "Persona 5 x Spider-Verse x Japanese Telop — 7 shots = 7 distinct layouts, ECG=100.0"
+    },
+    {
+      "episode": "b004_v4_clear_story",
+      "style_skin": "pop_manga_zine",
+      "atoms": [
+        "pop_manga_zine",
+        "character_paddle_reactions",
+        "ransom_tiles_decimal_dot",
+        "wall_and_gap"
+      ],
+      "note": "240Hz real breakout physics + single-focus story clarity + Persona 5 acid-jazz BGM"
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "schema_version": "4.0",
+  "id": "vox_cxy",
+  "name": "Vox / cxy 纪实取证桌",
+  "line": "a_line",
+  "aspect": "16:9",
+  "resolution": [1920, 1080],
+  "fps": 30,
+  "voiced_expected": true,
+  "palette_90_8_2": {
+    "restraint_ratio": [0.90, 0.08, 0.02],
+    "bg_primary_dark": "#121417",
+    "bg_primary_paper": "#F4F1EA",
+    "bg_secondary_surface": "#E8E3D8",
+    "text_primary_on_dark": "#F2F0EB",
+    "text_primary_on_paper": "#1C1D20",
+    "text_secondary": "#6E7177",
+    "accent_primary": "#E6A832",
+    "accent_alt": "#C83E37",
+    "alert_color": "#D13B32",
+    "hsv_sat_range": [0.10, 0.30]
+  },
+  "typography": {
+    "zh_font": "Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif",
+    "serif_quote_font": "Noto Serif SC, Songti SC, serif",
+    "mono_font": "JetBrains Mono, DIN Alternate, monospace",
+    "hero_to_body_min_ratio": 2.5,
+    "max_hanzi_per_screen": 35,
+    "whitespace_ratio": [0.40, 0.55]
+  },
+  "pacing": {
+    "cuts_per_min": [3.0, 10.0],
+    "v_static_ratio": [0.25, 0.45],
+    "v_max_static_run_s": [1.5, 6.0],
+    "first_cut_t_s": [0.0, 52.0],
+    "gentle_growth_interval_s": 1.2,
+    "pause_lock_min_frames": 30,
+    "pause_lock_target_frames": 45,
+    "chapter_card_s": 2.0,
+    "metaphor_rotation_s": [25.0, 40.0],
+    "max_full_screen_impact_count": 3
+  },
+  "safety_redlines": {
+    "lufs_range": [-15.5, -12.5],
+    "a_db_p95_max": -0.5,
+    "voice_snr_min_db": 5.0,
+    "a_silence_max": 0.45,
+    "v_sub_contrast_min": 0.22,
+    "enforce_legacy_3s_first_cut": false
+  },
+  "audio": {
+    "target_lufs": -14.0,
+    "bgm_duck_freq_hz": [2000, 4000],
+    "bgm_duck_gain_db": -3.5,
+    "bgm_sidechain_release_ms": 450,
+    "audio_drop_range_s": [0.5, 1.0],
+    "audio_drop_fade_ms": 60,
+    "foley_aac_priming_frames": 1.28,
+    "foley_db_range": [-20.0, -5.0]
+  },
+  "narrative": {
+    "opening_formula": "pain_point_question + first_person_test + you_i_dialogue + beyond_title_novelty",
+    "short_clause_median_max_chars": 10,
+    "opening_faster_than_mid_cps": [0.4, 1.3],
+    "first_15s_max_en_jargon": 2,
+    "max_contrast_per_min": 1.2,
+    "forbidden_categories": [
+      {
+        "id": "forbid_01_marketing_benefit",
+        "label": "营销干货承诺",
+        "mode": "zero_tolerance",
+        "regex": "(保姆级|手把手|免费领|白嫖|绝密|神器|全网最全|干货满满|吐血整理|零基础速成|赶紧码住|抄作业)"
+      },
+      {
+        "id": "forbid_02_fake_high_freq_contrast",
+        "label": "高频假转折",
+        "mode": "rate_limit",
+        "max_per_min": 1.2,
+        "regex": "(但是|不过|然而|可是|其实|结果没想到)"
+      },
+      {
+        "id": "forbid_03_clickbait_counterintuitive",
+        "label": "震惊体伪反常识",
+        "mode": "zero_tolerance",
+        "regex": "(颠覆.*认知|你以为.*错|99%的人都不知道|细思极恐|惊天秘密|千万别再)"
+      },
+      {
+        "id": "forbid_04_emotion_bombing",
+        "label": "情绪轰炸词",
+        "mode": "zero_tolerance",
+        "regex": "(炸裂|杀疯|彻底疯狂|震惊|史诗级|吊打|封神|闭眼冲)"
+      },
+      {
+        "id": "forbid_05_first15s_jargon_dump",
+        "label": "前15秒术语轰炸",
+        "mode": "first_15s_en_jargon_cap",
+        "max_count": 2,
+        "regex": "\\b[A-Z]{2,}[A-Za-z0-9-]*\\b"
+      },
+      {
+        "id": "forbid_06_empty_opening_filler",
+        "label": "废话开场与复读标题",
+        "mode": "zero_tolerance",
+        "regex": "(哈喽大家好|欢迎来到我的频道|话不多说|本期视频我们来聊)"
+      }
+    ]
+  },
+  "anti_css_card_rules": {
+    "forbid_rounded_dashboard_cards": true,
+    "forbid_generic_phrases": [
+      "futuristic",
+      "sleek design",
+      "stunning",
+      "modern ui",
+      "cyberpunk glow",
+      "赛博霓虹",
+      "科技感卡片",
+      "毛玻璃面板"
+    ]
+  },
+  "metaphor_whitelist": [
+    "receipt_line_print_strike",
+    "dual_ledger_side_by_side",
+    "stacked_coins_balance_scale",
+    "osm_grayscale_route_draw",
+    "ring_road_boundary_zone",
+    "blueprint_exploded_isometric",
+    "mechanical_breaker_switch",
+    "domino_chain_reaction",
+    "evidence_corkboard_red_string",
+    "dial_clock_24h_ring",
+    "filmstrip_timeline_scrub",
+    "desk_calendar_flip_burn",
+    "paper_clipping_highlighter",
+    "giant_editorial_quote_card",
+    "research_stack_throughput",
+    "real_terminal_command_stream",
+    "vscode_diff_spotlight",
+    "pipeline_conveyor_packet",
+    "science_paper_bar_rank",
+    "scale_object_juxtaposition",
+    "analog_gauge_needle_sweep",
+    "red_ink_rubber_stamp",
+    "before_after_curtain_wipe",
+    "split_screen_vs_counter"
+  ]
+}

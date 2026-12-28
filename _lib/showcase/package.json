@@ -1,0 +1,10 @@
+{
+  "name": "ai-video-style-showcase-v2",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "lab": "node directions/build.mjs",
+    "test:lab": "node directions/test.mjs",
+    "bundle": "remotion bundle src/index.ts --out-dir dist"
+  }
+}

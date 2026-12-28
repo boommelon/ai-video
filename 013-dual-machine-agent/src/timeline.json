@@ -1,0 +1,235 @@
+{
+  "id": "013-dual-machine-agent",
+  "title": "手机发句话，云机 24h 唤醒家里电脑干活",
+  "stageMode": "light_bento",
+  "subtitleMode": "capsule_pill",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationSec": 64.95,
+  "audioFile": "mix_013.wav",
+  "hasAudio": true,
+  "segments": [
+    {
+      "id": "s1_pain",
+      "t": 0.0,
+      "scene": "shot1_pain_contrast",
+      "label": "SHOT 01 // 痛点对撞 · 离线聊天框 vs 24h 双机数字员工",
+      "transitionSec": 0.32
+    },
+    {
+      "id": "s2_proof",
+      "t": 8.12,
+      "scene": "shot2_live_wakeup",
+      "label": "SHOT 02 // 真机实录 · 手机发指令穿透唤醒家里电脑",
+      "transitionSec": 0.35
+    },
+    {
+      "id": "s3_cost",
+      "t": 19.53,
+      "scene": "shot3_cost_balance",
+      "label": "SHOT 03 // 算力账本 · 拆开大脑与肌肉立省 90%",
+      "transitionSec": 0.32
+    },
+    {
+      "id": "s4_arch",
+      "t": 31.01,
+      "scene": "shot4_topology_flow",
+      "label": "SHOT 04 // 三步架构 · 云机调度 × Tailscale 专线 × 本地 3060",
+      "transitionSec": 0.38
+    },
+    {
+      "id": "s5_showcase",
+      "t": 43.42,
+      "scene": "shot5_triple_showcase",
+      "label": "SHOT 05 // 实战战绩 · 自动巡逻 + 本地满血配音 + 视频自举渲染",
+      "transitionSec": 0.35
+    },
+    {
+      "id": "s6_cta",
+      "t": 53.48,
+      "scene": "shot6_summary_cta",
+      "label": "SHOT 06 // 架构图谱 · 避坑清单与同款环境交流",
+      "transitionSec": 0.35
+    }
+  ],
+  "beats": [
+    {
+      "t": 0.0,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 4.7,
+      "strength": 0.8,
+      "kind": "accent"
+    },
+    {
+      "t": 8.12,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 15.37,
+      "strength": 0.85,
+      "kind": "accent"
+    },
+    {
+      "t": 19.53,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 31.01,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 37.82,
+      "strength": 0.9,
+      "kind": "accent"
+    },
+    {
+      "t": 43.42,
+      "strength": 1.0,
+      "kind": "downbeat"
+    },
+    {
+      "t": 49.62,
+      "strength": 0.95,
+      "kind": "accent"
+    },
+    {
+      "t": 53.48,
+      "strength": 1.0,
+      "kind": "downbeat"
+    }
+  ],
+  "cues": [
+    {
+      "id": "c1",
+      "t0": 0.0,
+      "t1": 4.66,
+      "text": "为什么别人的 AI 像 24 小时数字员工，你的 AI 却离开人就停工？",
+      "keywords": [
+        "24 小时数字员工",
+        "离开人就停工"
+      ]
+    },
+    {
+      "id": "c2",
+      "t0": 4.66,
+      "t1": 8.18,
+      "text": "电脑一锁屏就断联，出门在外连家里的显卡都调不动。",
+      "keywords": [
+        "锁屏就断联",
+        "家里的显卡"
+      ]
+    },
+    {
+      "id": "c3",
+      "t0": 8.18,
+      "t1": 15.33,
+      "text": "看我现在的做法：人在外面用手机发句话，海外云机立刻接单，顺着加密隧道直接唤醒家里电脑",
+      "keywords": [
+        "手机发句话",
+        "加密隧道",
+        "唤醒家里电脑"
+      ]
+    },
+    {
+      "id": "c4",
+      "t0": 15.33,
+      "t1": 19.59,
+      "text": "远程调显卡、控浏览器，干完活还主动发消息叫我。",
+      "keywords": [
+        "调显卡",
+        "控浏览器",
+        "主动发消息"
+      ]
+    },
+    {
+      "id": "c5",
+      "t0": 19.59,
+      "t1": 26.23,
+      "text": "包月租高配 GPU 云服务器动辄上千，纯靠家里电脑又没法 24 小时随时响应",
+      "keywords": [
+        "GPU 云服务器",
+        "24 小时"
+      ]
+    },
+    {
+      "id": "c6",
+      "t0": 26.23,
+      "t1": 31.07,
+      "text": "最划算的解法，其实是把「云端大脑」和「本地肌肉」彻底拆开。",
+      "keywords": [
+        "「云端大脑」",
+        "「本地肌肉」"
+      ]
+    },
+    {
+      "id": "c7",
+      "t0": 31.07,
+      "t1": 37.78,
+      "text": "第一步：几十块轻量云机当全天候大脑；第二步：Tailscale 配密钥安全穿透回家",
+      "keywords": [
+        "轻量云机",
+        "Tailscale",
+        "安全穿透"
+      ]
+    },
+    {
+      "id": "c8",
+      "t0": 37.78,
+      "t1": 43.48,
+      "text": "零公网端口暴露，直接把重活甩给家里的 RTX 3060 显卡和本地拟人浏览器执行。",
+      "keywords": [
+        "零公网端口暴露",
+        "RTX 3060",
+        "拟人浏览器"
+      ]
+    },
+    {
+      "id": "c9",
+      "t0": 43.48,
+      "t1": 49.58,
+      "text": "现在它每两小时自动巡逻筛机会、发邮件盯回信，还能零成本在本地跑满血配音配乐",
+      "keywords": [
+        "每两小时自动巡逻",
+        "零成本",
+        "满血配音配乐"
+      ]
+    },
+    {
+      "id": "c10",
+      "t0": 49.58,
+      "t1": 53.54,
+      "text": "甚至你现在看到的这条视频，都是这套双机管线自己渲染出来的！",
+      "keywords": [
+        "这条视频",
+        "自己渲染出来的"
+      ]
+    },
+    {
+      "id": "c11",
+      "t0": 53.54,
+      "t1": 57.91,
+      "text": "几十块云机盘活家里闲置电脑，比硬租算力省下九成。",
+      "keywords": [
+        "盘活家里闲置电脑",
+        "省下九成"
+      ]
+    },
+    {
+      "id": "c12",
+      "t0": 57.91,
+      "t1": 64.87,
+      "text": "整套双机架构和避坑清单放评论区了，想要同款 24h AI 员工环境也可以找我交流。",
+      "keywords": [
+        "双机架构和避坑清单",
+        "24h AI 员工环境"
+      ]
+    }
+  ]
+}

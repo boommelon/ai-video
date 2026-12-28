@@ -1,0 +1,187 @@
+{
+  "version": "2.0",
+  "created_at": "2026-12-06",
+  "description": "Stage 3+ upgraded feature targets calibrated from 858 Bilibili (av_bili_v2, form=C Top25% n=36 >=1.76M plays, form=C hi vs lo n=146), 152 XHS (av_xhs_v2), 24 blind XHS, dy_ref benchmarks, and 001-007 self baselines.",
+  "visual_spatial_targets": {
+    "v_bright": {
+      "hard_min": 0.25,
+      "target_range": [0.42, 0.72],
+      "note": "Bilibili form=C Top25 p25..p75 is 0.497..0.734; form=C hi vs lo SMD=+0.35"
+    },
+    "v_dark_ratio": {
+      "hard_max": 0.35,
+      "target_range": [0.02, 0.18],
+      "note": "form=C Top25 p25..p75 is 0.016..0.147"
+    },
+    "v_fg": {
+      "hard_min": 0.35,
+      "target_range": [0.48, 0.73],
+      "note": "form=C Top25 p25..p75 is 0.494..0.726"
+    },
+    "v_fg_center": {
+      "hard_min": 0.38,
+      "target_range": [0.50, 0.75],
+      "note": "form=C Top25 p25..p75 is 0.527..0.726"
+    },
+    "v_edge": {
+      "hard_min": 0.04,
+      "hard_max": 0.11,
+      "target_range": [0.052, 0.085],
+      "note": "form=C Top25 p25..p75 is 0.054..0.084; upper cap prevents noisy clutter"
+    },
+    "v_edge_p95": {
+      "hard_max": 0.15,
+      "target_range": [0.075, 0.125],
+      "note": "Peak frame gradient overload cap (form=C Top25 p25..p75 is 0.078..0.120)"
+    },
+    "v_center_motion_ratio": {
+      "hard_min": 1.05,
+      "target_range": [1.15, 2.10],
+      "note": "Center subject motion should exceed border backdrop motion (dy_ref 1.38..2.03; 007 was 1.14)"
+    },
+    "v_color_std_t": {
+      "hard_min": 0.055,
+      "target_range": [0.075, 0.155],
+      "note": "Bilibili 98-acc d=+0.30, form=C hi vs lo SMD=+0.32; form=C Top25 0.073..0.149"
+    }
+  },
+  "temporal_rhythm_targets": {
+    "v_motion": {
+      "hard_min": 0.015,
+      "target_range": [0.020, 0.045],
+      "note": "form=C Top25 p25..p75 is 0.015..0.033; dy_ref 0.023"
+    },
+    "v_motion_3s": {
+      "hard_min": 0.014,
+      "target_range": [0.020, 0.050],
+      "note": "First 3s continuous motion"
+    },
+    "v_motion_hook_ratio": {
+      "hard_min": 0.70,
+      "target_range": [0.85, 1.55],
+      "note": "First 3s motion relative to whole film (form=C Top25 median 0.988; 007 was 0.590)"
+    },
+    "v_static_ratio": {
+      "hard_max": 0.20,
+      "target_range": [0.0, 0.15],
+      "note": "Fraction of seconds with motion < 0.004"
+    },
+    "v_max_static_run": {
+      "hard_max": 2.5,
+      "target_range": [0.0, 2.0],
+      "note": "Longest consecutive static seconds (dy_ref 2.0s; 004-006 were 8-12s; 001 was 32s)"
+    },
+    "v_change_1s": {
+      "hard_min": 0.05,
+      "target_range": [0.06, 0.135]
+    },
+    "v_active_ratio": {
+      "hard_min": 0.55,
+      "target_range": [0.65, 0.90]
+    },
+    "v_scene_diversity": {
+      "hard_min": 0.30,
+      "target_range": [0.35, 0.65],
+      "note": "Strongest stable new feature in 98-acc Bilibili pair test (d=+0.30, p=0.0197; Top25 0.300..0.523)"
+    },
+    "cuts_per_min": {
+      "hard_min": 6.0,
+      "target_range": [8.0, 15.0]
+    },
+    "first_cut_t": {
+      "hard_max": 4.5,
+      "target_range": [1.5, 3.6]
+    },
+    "cut_on_beat": {
+      "hard_min": 0.30,
+      "target_range": [0.40, 0.65]
+    },
+    "v_shot_cv": {
+      "hard_min": 0.55,
+      "target_range": [0.63, 1.05],
+      "note": "Avoid uniform metronome cuts (form=C Top25 0.627..0.978; dy_ref 1.064; 007 was 0.571)"
+    }
+  },
+  "readability_ui_targets": {
+    "v_sub_contrast": {
+      "hard_min": 0.35,
+      "target_range": [0.38, 0.55],
+      "note": "Strongest new visual signal inside Bilibili form=C animation (SMD=+0.47, hi med 0.397 vs lo 0.345; 007 was 0.330)"
+    },
+    "v_first_3s_high_contrast": {
+      "hard_min": 0.065,
+      "target_range": [0.095, 0.200],
+      "note": "First 3s punchy hook typography/contrast (form=C Top25 0.099..0.202; 007 was 0.059)"
+    },
+    "vertical_ui_safe_zone": {
+      "v_ui_bot_bright_ratio_max": 0.02,
+      "v_ui_bot_bright_max_cap": 0.12,
+      "v_ui_right_bright_ratio_max": 0.04,
+      "note": "Vertical Douyin/XHS safe zones: dy_ref right=0.005, xhs_blind_top right=0.001; 007 right was 0.117 (needs margin tightening)"
+    }
+  },
+  "audio_clarity_targets": {
+    "narration_required": true,
+    "a_db": {
+      "target_range": [-16.0, -12.5],
+      "lufs_target": -14.0,
+      "lufs_tolerance": 1.0
+    },
+    "a_onset_rate": {
+      "hard_min": 1.70,
+      "target_range": [1.85, 2.55]
+    },
+    "a_onset_3s": {
+      "hard_min": 1.60,
+      "target_range": [2.00, 3.60],
+      "note": "form=C Top25 1.67..2.67; dy_ref 3.83"
+    },
+    "a_first_onset_t": {
+      "hard_max": 0.30,
+      "target_range": [0.05, 0.25],
+      "note": "form=C Top25 0.064..0.256s; dy_ref 0.128s; 007 was 0.416s"
+    },
+    "a_onset_cv": {
+      "hard_min": 0.68,
+      "target_range": [0.72, 1.20],
+      "note": "Avoid robotic percussion loop (form=C Top25 0.722..0.939)"
+    },
+    "a_centroid": {
+      "hard_min": 1000.0,
+      "target_range": [1250.0, 2000.0]
+    },
+    "a_voice_ratio": {
+      "hard_min": 0.45,
+      "target_range": [0.52, 0.65],
+      "note": "300-3400Hz speech band share (form=C Top25 0.547..0.636)"
+    },
+    "a_high_ratio": {
+      "hard_min": 0.08,
+      "target_range": [0.10, 0.17],
+      "note": ">4kHz clarity/air share (form=C hi vs lo SMD=+0.29; 004-006 were 0.019-0.040)"
+    },
+    "a_voice_snr_proxy": {
+      "hard_min": 4.0,
+      "target_range": [6.5, 11.5],
+      "note": "Speech-band active vs bed floor dB gap (form=C Top25 6.69..10.47 dB)"
+    },
+    "a_silence": {
+      "hard_max": 0.03
+    }
+  },
+  "voice_prosody_targets": {
+    "rate_chars_per_sec": {"target_range": [3.8, 5.0]},
+    "pause_n_min": {"hard_max": 35.0, "target_range": [18.0, 30.0]},
+    "run_mean_sec": {"hard_min": 1.35, "target_range": [1.6, 2.4]},
+    "pause_cv": {"hard_min": 0.7, "target_range": [0.85, 1.8]},
+    "f0_std_st": {"hard_min": 4.0, "target_range": [4.5, 7.0]},
+    "speech_ratio": {"target_range": [0.70, 0.85]}
+  },
+  "narrative_text_targets": {
+    "asr_early_start": {"hard_min": 1, "note": "Speech must start within <= 2.5s (form=C hi vs lo SMD=+0.24)"},
+    "asr_zh_5s": {"hard_min": 10, "target_range": [14, 26], "note": "Bilibili 98-acc d=+0.24"},
+    "asr_zh_15s": {"target_range": [52, 72], "note": "Vertical animation sweet spot with visual pauses"},
+    "asr_logic_per_min": {"hard_min": 2.0, "note": "Causal/contrast connective density (Bilibili 98-acc d=+0.24, ctrl_dur=+0.21)"},
+    "asr_hook_q_or_conflict_15s": {"hard_min": 1, "note": "Question/conflict hook inside first 15s (form=C asr_hook_q_15s SMD=+0.40)"}
+  }
+}

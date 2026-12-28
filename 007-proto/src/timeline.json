@@ -1,0 +1,35 @@
+{
+  "fps": 30,
+  "durationSec": 16.16,
+  "cuts": [
+    {"t": 0.0,   "scene": "macro",  "nStart": 0,  "nHold": 4,  "nEnd": 4,  "holdFrac": 0.2, "label": "宏观间距 · 起始态",   "colorA": "#0F2942", "colorB": "#1D4ED8", "accent": "#38BDF8"},
+    {"t": 3.22,  "scene": "tunnel", "nStart": 4,  "nHold": 7,  "nEnd": 7,  "holdFrac": 0.65,"label": "26 次即可碰见原子",   "colorA": "#1E1B4B", "colorB": "#4338CA", "accent": "#FBBF24"},
+    {"t": 8.33,  "scene": "hair",   "nStart": 8,  "nHold": 8,  "nEnd": 10, "holdFrac": 0.65,"label": "细过人类头发 (~75 μm)", "colorA": "#064E3B", "colorB": "#0F766E", "accent": "#34D399"},
+    {"t": 10.04, "scene": "rbc",    "nStart": 11, "nHold": 11, "nEnd": 20, "holdFrac": 0.65,"label": "缩成红细胞 (~7.5 μm)",  "colorA": "#4C0519", "colorB": "#9F1239", "accent": "#FB7185"},
+    {"t": 12.08, "scene": "atom",   "nStart": 21, "nHold": 26, "nEnd": 26, "holdFrac": 0.35,"label": "捏住金原子 (~0.29 nm)", "colorA": "#1E1B4B", "colorB": "#6D28D9", "accent": "#FBBF24"}
+  ],
+  "beats": [
+    {"t": 0.0,    "kind": "cut",    "strength": 1.35},
+    {"t": 1.26,   "kind": "step",   "strength": 0.9},
+    {"t": 3.22,   "kind": "cut",    "strength": 1.35},
+    {"t": 3.96,   "kind": "step",   "strength": 0.9},
+    {"t": 6.245,  "kind": "accent", "strength": 1.4},
+    {"t": 7.12,   "kind": "step",   "strength": 0.9},
+    {"t": 8.33,   "kind": "cut",    "strength": 1.35},
+    {"t": 9.08,   "kind": "step",   "strength": 0.9},
+    {"t": 10.04,  "kind": "cut",    "strength": 1.35},
+    {"t": 10.88,  "kind": "step",   "strength": 0.9},
+    {"t": 12.08,  "kind": "cut",    "strength": 1.35},
+    {"t": 13.12,  "kind": "step",   "strength": 0.9},
+    {"t": 14.18,  "kind": "accent", "strength": 1.45}
+  ],
+  "cues": [
+    {"id": "c1", "t0": 0.0,   "t1": 3.22,  "text": "指尖相距 1.5 厘米，对半捏近", "keywords": ["1.5 厘米", "对半捏近"]},
+    {"id": "c2", "t0": 3.22,  "t1": 6.245, "text": "很多人猜要几百万次，才能碰到原子", "keywords": ["几百万次", "原子"]},
+    {"id": "c3", "t0": 6.245, "t1": 8.33,  "text": "其实，只要二十六次！", "keywords": ["二十六次"]},
+    {"id": "c4", "t0": 8.33,  "t1": 10.04, "text": "第 8 次，已经细过一根头发", "keywords": ["第 8 次", "头发"]},
+    {"id": "c5", "t0": 10.04, "t1": 12.08, "text": "第 11 次，直接缩成红细胞", "keywords": ["第 11 次", "红细胞"]},
+    {"id": "c6", "t0": 12.08, "t1": 16.16, "text": "第 26 次，直接捏住一颗金原子！", "keywords": ["第 26 次", "金原子"]}
+  ],
+  "hasAudio": true
+}

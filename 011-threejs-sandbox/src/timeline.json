@@ -1,0 +1,50 @@
+{
+  "id": "011-threejs-sandbox",
+  "title": "WebGL 3D刚体物理碰撞沙盒：一颗钢球触发多米诺连锁坍塌",
+  "stageMode": "threejs_sandbox",
+  "subtitleMode": "none",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationSec": 16.5,
+  "audioFile": "mix_011.wav",
+  "hasAudio": true,
+  "segments": [
+    {
+      "id": "launch",
+      "t": 0.0,
+      "scene": "launch",
+      "label": "01 / 钢球加速 · 弹道释放"
+    },
+    {
+      "id": "cascade",
+      "t": 2.35,
+      "scene": "cascade",
+      "label": "02 / 18 块刚体多米诺 · 连锁传导"
+    },
+    {
+      "id": "collapse",
+      "t": 10.65,
+      "scene": "collapse",
+      "label": "03 / 能量聚顶 · 塔体结构坍塌"
+    }
+  ],
+  "beats": [
+    {
+      "t": 0.35,
+      "kind": "accent",
+      "strength": 1.2
+    },
+    {
+      "t": 2.35,
+      "kind": "accent",
+      "strength": 1.4
+    },
+    {
+      "t": 10.65,
+      "kind": "accent",
+      "strength": 1.5
+    }
+  ],
+  "cues": []
+}

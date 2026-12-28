@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Vibe Coding · 变化是怎么发生的</title>
+<style>
+*{box-sizing:border-box}body{background:#101721;color:#eef4fa;font:16px/1.65 system-ui,sans-serif;margin:0;--c:#81e6cf;--b:#ffc486}main{max-width:1010px;margin:auto;padding:28px 16px 80px}
+h1,h2,h3,p{margin:0 0 .65em}h1{font-size:clamp(26px,5vw,43px);line-height:1.25}h2{font-size:21px}h3{font-size:17px}p{color:#bac9d7}a,strong,small{color:var(--c)}a{text-underline-offset:4px}small{letter-spacing:1px}
+section,article{padding:clamp(14px,2.7vw,26px);margin-top:18px;background:#192430;border:1px solid #2d3b49;border-radius:15px}
+.flex{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}
+.stats div{background:#101721;padding:12px;border-radius:9px;font-size:14px}.stats b{display:block;font:600 23px/1.45 system-ui;color:var(--b)}
+button,select{font:inherit;font-size:14px;color:#eee;background:#213443;border:1px solid #416071;border-radius:9px;padding:8px;cursor:pointer}
+input{accent-color:var(--c);width:100%;height:26px}svg{display:block;width:100%;background:#101721;border-radius:8px}output{color:var(--c);font-weight:bold}
+img{display:block;max-width:100%;margin:12px auto;border-radius:5px}.legend,aside{font-size:14px;color:#afc0d1}summary{cursor:pointer;color:var(--c)}.top{margin-top:34px}#samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(395px,100%),1fr));gap:12px}article{margin-top:0;min-width:0;padding:14px}article a{font-size:14px}article p{font-size:14px}article h3{margin:5px 0 0}#count{margin:12px 0}
+</style>
+<main><small>AI VIDEO　/　VIBE CODING　　01</small>
+<h1>一个动作，要留多久？</h1>
+<p>把扫描、碰撞和声音放在同一条时间轴上。这里试的是参数能否复用，观感和流量尚未验证。</p>
+<div class=flex><a href="#pool">看 41 组抽帧</a>　<a href="#sound">看音效实测</a></div>
+<section><h2>把同一种回弹，放到不同密度的撞击上</h2>
+<p>每次碎砖后，反馈强度回到 100%，随后逐渐消退。拖动滑块，看《破次元》实际 15 次碎砖之间，上一拍还剩多少。灰线是源代码的 57.76 毫秒，绿色是你的设置。</p>
+<label>强度减半用时　<output id=ms></output><input type=range id=slider min=10 max=300 step=.01 value=57.76></label>
+<div class=flex><button data-v="30">30 ms</button><button data-v="57.76">原片 57.76 ms</button><button data-v="100">100 ms</button><button data-v="225.22">扫描卡片 225.22 ms</button></div>
+<p></p><svg id=graph viewBox="0 0 720 168" aria-label="碎砖时刻和反馈强度随时间变化"></svg>
+<div class=legend>8.00 秒至 12.60 秒　·　虚线代表强度的一半</div>
+<div class=stats><div>原片中还剩一半以上<b id=one></b>相邻两次碎砖</div><div>80 组模拟中同一现象<b id=all></b>相邻两次触发</div></div>
+<p>想让每一击清楚分开，可以试短一些。想让冲击连成一段，可以试长一些。这是单独一个动画参数的计算曲线，未渲染新片。</p>
+<details><summary>为什么扫描卡片的时间也能拿来试？</summary><p>扫描线碰到卡片时，粒子数量向新目标靠近，每次更新走完剩余距离的 5%。按每秒更新 60 次换算，差距减半约需 225 毫秒。每秒更新 30 次时要 450 毫秒。按真实时间更新，30 帧时每步改为 9.75%，就能保持原速度。两者共享时间单位，效果可以各自设定。</p></details></section>
+<section id=sound><h2>撞击声有没有跟上？</h2><p>把原声音频特征向前、向后各挪 0.5 至 2 秒，共 74 个位置。数字越小，表示原位置越容易和错位区分。</p>
+<div class=stats><div>液态黄金 · 取样段声画变化<b>0 / 74</b>错位后持平或更强</div><div>破次元 · 取样段声画变化<b>29 / 74</b>错位后持平或更强</div></div>
+<p>换个问题，按《破次元》的碎砖时间表查玻璃音效。15 次波形匹配均值为 0.128，错位里最高 0.078。只有 5 次单独超过全部错位对照。整组时间有迹可循，每一声能否听清仍要试听。</p></section>
+<h2 class=top id=pool>对照样本　/　抽帧与原始来源</h2>
+<p>24 段独立项目及同源网页、产品演示，另有 12 段外部对照和 5 段自制竖屏。每段取开头至多 24 秒，五帧按时间等距排列。外部样本没有竖屏，暂不用于确定抖音剪辑习惯。</p>
+<details><summary>怎么看这三项数字？</summary>
+<p>变化范围是帧差折算的有效面积，变化越集中，数字越小。净变化是每秒起终点的像素差除以中间走过的总变化，越接近 100% 表示往返抵消越少。它无法区分切页和游戏进度。声音错位对照使用每秒 24 次的画面差异与频谱增量。三项都不评价好坏。</p></details>
+<div class="flex top"><select id=group aria-label="样本分组"><option value="">全部来源</option></select>
+<select id=order aria-label="排序"><option value="default">按来源</option><option value="change">去首秒影响最大</option><option value="av">仅有声可测</option><option value="net">净变化从大到小</option></select></div>
+<div id=count></div><div id=samples></div></main>
+<script>
+const {rows,hits,gaps}=@@DATA@@, $=id=>document.getElementById(id), pct=v=>(100*v).toFixed(1)+'%';
+function draw(){
+ let h=+$('slider').value;$('ms').textContent=h.toFixed(2)+' ms';
+ const x=t=>((t-8)*700/4.6+10).toFixed(2);
+ function path(half,color,width){
+ let a=['M10 150']; hits.forEach((t,i)=>{a.push('L'+x(t)+' 10');const stop=hits[i+1]??12.6;
+ for(let j=1;j<=90;j++){let dt=(stop-t)*j/90;a.push('L'+x(t+dt)+' '+(150-140*2**(-dt*1000/half)).toFixed(2))}});
+ return '<path d="'+a.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>'}
+ $('graph').innerHTML='<path d="M10 80 H710" stroke="#a6afbd" stroke-dasharray="5 6"/>'+path(1000*Math.log(2)/12,'#8292a0',4)+path(h,'#81e6cf',2)
+ $('one').textContent=hits.filter((t,i)=>i&&(t-hits[i-1])*1000+1e-6<h).length+' / 14';
+ $('all').textContent=gaps.filter(n=>n*1000/60+1e-6<h).length+' / '+gaps.length;
+}
+$('slider').oninput=draw;document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{$('slider').value=b.dataset.v;draw()});draw();
+for(let v of new Set(rows.map(r=>r.group)))$('group').add(new Option(v,v));
+function list(){
+ let a=rows.filter(r=>!$('group').value||r.group===$('group').value),o=$('order').value;
+ if(o==='av')a=a.filter(r=>r.ties!=='').sort((a,b)=>a.ties-b.ties);
+ if(o==='change')a=a.filter(r=>r.trim).sort((a,b)=>Math.abs(b.area-b.trim.area)-Math.abs(a.area-a.trim.area));
+ if(o==='net')a.sort((a,b)=>b.net-a.net);
+ $('count').textContent=a.length+' 段'+(!a.length?' · 该分组没有这一项试验，请切换来源':'');
+ $('samples').innerHTML=a.map(r=>`<article><small>${r.id}　${r.group} · ${r.sec} s</small><h3>${r.title}</h3><img src="data:image/jpeg;base64,${r.img}" alt="${r.title} 五帧"><p>变化范围 ${pct(r.area)}　净变化 ${pct(r.net)}<br>${r.trim?'去首秒后　'+pct(r.trim.area)+'　／　'+pct(r.trim.net)+'<br>':''}${r.ties===''?'无可计分声音':'错位后持平或更强　'+r.ties+' / 74'}</p><a href="${r.ref}" target="_blank" rel="noopener">来源 ↗</a>　${r.media?'<a target="_blank" rel="noopener" href="'+r.media+'">原始录像 ↗</a>':''}</article>`).join('');
+}
+$('order').onchange=$('group').onchange=list;list();
+</script></html>

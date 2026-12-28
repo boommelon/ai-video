@@ -1,0 +1,50 @@
+{
+  "project_id": "b005-catch",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "audio_plan": {
+    "cut_to_picture": true
+  },
+  "shots": [
+    {
+      "shot_id": "S1",
+      "shot_size": "WS",
+      "subject_action": "够不到",
+      "duration_s": 1.57,
+      "scene_id": "street",
+      "video_model": "skia_vector"
+    },
+    {
+      "shot_id": "S2",
+      "shot_size": "ECU",
+      "subject_action": "犬掉一点",
+      "duration_s": 2.14,
+      "scene_id": "street",
+      "video_model": "skia_vector"
+    },
+    {
+      "shot_id": "S3",
+      "shot_size": "WS",
+      "subject_action": "变大接住",
+      "duration_s": 4.85,
+      "scene_id": "street",
+      "video_model": "skia_vector"
+    },
+    {
+      "shot_id": "S4",
+      "shot_size": "CU",
+      "subject_action": "小猫还点",
+      "duration_s": 4.08,
+      "scene_id": "street",
+      "video_model": "skia_vector"
+    },
+    {
+      "shot_id": "S5",
+      "shot_size": "MS",
+      "subject_action": "缩小相拥",
+      "duration_s": 3.36,
+      "scene_id": "street",
+      "video_model": "skia_vector"
+    }
+  ]
+}

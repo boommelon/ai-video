@@ -1,0 +1,501 @@
+{
+  "id": "007-pinch-atom",
+  "title": "两根手指相距 1.5 厘米，对半捏几次能捏住一颗原子？",
+  "fps": 30,
+  "durationSec": 62.6,
+  "audioFile": "mix_007.wav",
+  "hasAudio": true,
+  "rulers": {
+    "pinch": {
+      "mode": "pinch",
+      "minN": 0,
+      "maxN": 110,
+      "formulaTag": "GAP · 1.5 cm × 2⁻ⁿ",
+      "stepVerb": "对半",
+      "stops": [
+        {
+          "n": 0,
+          "label": "1.5 cm"
+        },
+        {
+          "n": 8,
+          "label": "N=8 发丝"
+        },
+        {
+          "n": 26,
+          "label": "N=26 金原子"
+        },
+        {
+          "n": 44,
+          "label": "N=44 质子"
+        },
+        {
+          "n": 110,
+          "label": "N=110 普朗克"
+        }
+      ]
+    },
+    "fold": {
+      "mode": "fold",
+      "minN": 0,
+      "maxN": 103,
+      "formulaTag": "FOLD · 0.1 mm × 2ⁿ",
+      "stepVerb": "对折",
+      "stops": [
+        {
+          "n": 0,
+          "label": "0.1 mm"
+        },
+        {
+          "n": 24,
+          "label": "N=24 千米"
+        },
+        {
+          "n": 42,
+          "label": "N=42 月球"
+        },
+        {
+          "n": 103,
+          "label": "N=103 宇宙"
+        }
+      ]
+    }
+  },
+  "segments": [
+    {
+      "id": "macro",
+      "t": 0.0,
+      "scene": "macro",
+      "rulerKey": "pinch",
+      "nStart": 0,
+      "nHold": 4,
+      "nEnd": 4,
+      "holdFrac": 0.25,
+      "label": "宏观间距 · 起始态",
+      "palette": {
+        "colorA": "#0F2942",
+        "colorB": "#1D4ED8",
+        "accent": "#38BDF8",
+        "gridScale": 4.2
+      }
+    },
+    {
+      "id": "tunnel",
+      "t": 3.38,
+      "scene": "tunnel",
+      "rulerKey": "pinch",
+      "nStart": 4,
+      "nHold": 7,
+      "nEnd": 7,
+      "holdFrac": 0.65,
+      "label": "直觉误区 · 几百万次？",
+      "altLabel": {
+        "at": 6.08,
+        "text": "26 次即可碰见原子"
+      },
+      "palette": {
+        "colorA": "#1E1B4B",
+        "colorB": "#4338CA",
+        "accent": "#FBBF24",
+        "gridScale": 6.2
+      }
+    },
+    {
+      "id": "hair",
+      "t": 8.65,
+      "scene": "hair",
+      "rulerKey": "pinch",
+      "nStart": 8,
+      "nHold": 8,
+      "nEnd": 10,
+      "holdFrac": 0.65,
+      "label": "细过人类发丝 (~75 μm)",
+      "palette": {
+        "colorA": "#064E3B",
+        "colorB": "#0F766E",
+        "accent": "#34D399",
+        "gridScale": 4.5
+      }
+    },
+    {
+      "id": "rbc",
+      "t": 12.42,
+      "scene": "rbc",
+      "rulerKey": "pinch",
+      "nStart": 11,
+      "nHold": 11,
+      "nEnd": 20,
+      "holdFrac": 0.65,
+      "label": "缩成红细胞 (~7.5 μm)",
+      "palette": {
+        "colorA": "#4C0519",
+        "colorB": "#9F1239",
+        "accent": "#FB7185",
+        "gridScale": 4.8
+      }
+    },
+    {
+      "id": "atom",
+      "t": 14.81,
+      "scene": "atom",
+      "rulerKey": "pinch",
+      "nStart": 21,
+      "nHold": 26,
+      "nEnd": 26,
+      "holdFrac": 0.65,
+      "label": "捏住金原子 (~0.29 nm)",
+      "palette": {
+        "colorA": "#1E1B4B",
+        "colorB": "#6D28D9",
+        "accent": "#FBBF24",
+        "gridScale": 7.6
+      }
+    },
+    {
+      "id": "proton",
+      "t": 18.26,
+      "scene": "proton",
+      "rulerKey": "pinch",
+      "nStart": 27,
+      "nHold": 44,
+      "nEnd": 44,
+      "holdFrac": 0.65,
+      "label": "触碰质子半径 (~0.84 fm)",
+      "palette": {
+        "colorA": "#3B0764",
+        "colorB": "#9D174D",
+        "accent": "#F472B6",
+        "gridScale": 8.2
+      }
+    },
+    {
+      "id": "planck",
+      "t": 24.19,
+      "scene": "planck",
+      "rulerKey": "pinch",
+      "nStart": 45,
+      "nHold": 110,
+      "nEnd": 110,
+      "holdFrac": 0.6,
+      "label": "量子泡沫 · 普朗克长度极限",
+      "palette": {
+        "colorA": "#082F49",
+        "colorB": "#0E7490",
+        "accent": "#22D3EE",
+        "gridScale": 9.5
+      }
+    },
+    {
+      "id": "paper_fold",
+      "t": 34.38,
+      "scene": "paper_fold",
+      "rulerKey": "fold",
+      "nStart": 0,
+      "nHold": 18,
+      "nEnd": 28,
+      "holdFrac": 0.55,
+      "label": "逆向对折 · 0.1 mm 白纸翻倍",
+      "palette": {
+        "colorA": "#1E293B",
+        "colorB": "#92400E",
+        "accent": "#FBBF24",
+        "gridScale": 4.4
+      }
+    },
+    {
+      "id": "moon_bridge",
+      "t": 42.24,
+      "scene": "moon_bridge",
+      "rulerKey": "fold",
+      "nStart": 29,
+      "nHold": 42,
+      "nEnd": 42,
+      "holdFrac": 0.65,
+      "label": "突破地月距离 (~38.4 万 km)",
+      "palette": {
+        "colorA": "#0F172A",
+        "colorB": "#B45309",
+        "accent": "#F59E0B",
+        "gridScale": 5.2
+      }
+    },
+    {
+      "id": "universe",
+      "t": 46.32,
+      "scene": "universe",
+      "rulerKey": "fold",
+      "nStart": 43,
+      "nHold": 103,
+      "nEnd": 103,
+      "holdFrac": 0.65,
+      "label": "撑爆可观测宇宙 (~930 亿光年)",
+      "palette": {
+        "colorA": "#0F172A",
+        "colorB": "#4C1D95",
+        "accent": "#FDE047",
+        "gridScale": 6.8
+      }
+    },
+    {
+      "id": "outro",
+      "t": 52.92,
+      "scene": "outro",
+      "rulerKey": "fold",
+      "nStart": 103,
+      "nHold": 103,
+      "nEnd": 103,
+      "holdFrac": 0.9,
+      "label": "2ⁿ 的指数尺度跃迁",
+      "palette": {
+        "colorA": "#0B1120",
+        "colorB": "#1E3A8A",
+        "accent": "#FBBF24",
+        "gridScale": 3.8
+      }
+    }
+  ],
+  "beats": [
+    {
+      "t": 0.0,
+      "kind": "cut",
+      "strength": 1.3
+    },
+    {
+      "t": 3.38,
+      "kind": "cut",
+      "strength": 1.35
+    },
+    {
+      "t": 6.08,
+      "kind": "accent",
+      "strength": 1.45
+    },
+    {
+      "t": 8.65,
+      "kind": "cut",
+      "strength": 1.3
+    },
+    {
+      "t": 12.42,
+      "kind": "cut",
+      "strength": 1.3
+    },
+    {
+      "t": 14.81,
+      "kind": "accent",
+      "strength": 1.45
+    },
+    {
+      "t": 18.26,
+      "kind": "cut",
+      "strength": 1.35
+    },
+    {
+      "t": 19.82,
+      "kind": "step",
+      "strength": 1.1
+    },
+    {
+      "t": 24.19,
+      "kind": "accent",
+      "strength": 1.45
+    },
+    {
+      "t": 34.38,
+      "kind": "accent",
+      "strength": 1.45
+    },
+    {
+      "t": 42.24,
+      "kind": "accent",
+      "strength": 1.4
+    },
+    {
+      "t": 46.32,
+      "kind": "accent",
+      "strength": 1.5
+    },
+    {
+      "t": 52.92,
+      "kind": "cut",
+      "strength": 1.2
+    }
+  ],
+  "cues": [
+    {
+      "id": "c1",
+      "t0": 0.0,
+      "t1": 3.18,
+      "text": "两根手指相距 1.5 厘米，对半捏近",
+      "keywords": [
+        "1.5 厘米",
+        "对半捏近"
+      ]
+    },
+    {
+      "id": "c2",
+      "t0": 3.34,
+      "t1": 6.04,
+      "text": "很多人猜要几百万次，才能碰到原子",
+      "keywords": [
+        "几百万次",
+        "原子"
+      ]
+    },
+    {
+      "id": "c3",
+      "t0": 6.04,
+      "t1": 8.08,
+      "text": "其实，只要 26 次！",
+      "keywords": [
+        "26 次"
+      ]
+    },
+    {
+      "id": "c4",
+      "t0": 8.61,
+      "t1": 12.26,
+      "text": "第 8 次 · 不到 60 μm，细过发丝",
+      "keywords": [
+        "第 8 次",
+        "60 μm",
+        "发丝"
+      ]
+    },
+    {
+      "id": "c5",
+      "t0": 12.38,
+      "t1": 14.62,
+      "text": "第 11 次 · 缩成一颗红细胞",
+      "keywords": [
+        "第 11 次",
+        "红细胞"
+      ]
+    },
+    {
+      "id": "c6",
+      "t0": 14.77,
+      "t1": 17.68,
+      "text": "第 26 次 · 直接捏住一颗金原子！",
+      "keywords": [
+        "第 26 次",
+        "金原子"
+      ]
+    },
+    {
+      "id": "c7",
+      "t0": 18.22,
+      "t1": 19.62,
+      "text": "如果继续往下捏呢？",
+      "keywords": [
+        "继续往下捏"
+      ]
+    },
+    {
+      "id": "c8",
+      "t0": 19.7,
+      "t1": 23.84,
+      "text": "第 44 次 · 不到 1 飞米，触碰质子核心",
+      "keywords": [
+        "第 44 次",
+        "1 飞米",
+        "质子核心"
+      ]
+    },
+    {
+      "id": "c9",
+      "t0": 24.15,
+      "t1": 28.5,
+      "text": "第 110 次 · 跌破 10⁻³⁵ 米",
+      "keywords": [
+        "第 110 次",
+        "10⁻³⁵ 米"
+      ]
+    },
+    {
+      "id": "c10",
+      "t0": 28.59,
+      "t1": 33.18,
+      "text": "时空沸腾成量子泡沫，距离就此终结",
+      "keywords": [
+        "量子泡沫",
+        "终结"
+      ]
+    },
+    {
+      "id": "c11",
+      "t0": 34.34,
+      "t1": 36.04,
+      "text": "现在，把方向反过来！",
+      "keywords": [
+        "反过来"
+      ]
+    },
+    {
+      "id": "c12",
+      "t0": 36.16,
+      "t1": 40.4,
+      "text": "0.1 mm 白纸，每对折一次厚度翻倍",
+      "keywords": [
+        "0.1 mm",
+        "厚度翻倍"
+      ]
+    },
+    {
+      "id": "c13",
+      "t0": 40.52,
+      "t1": 41.88,
+      "text": "别小看这薄薄一页",
+      "keywords": [
+        "薄薄一页"
+      ]
+    },
+    {
+      "id": "c14",
+      "t0": 42.2,
+      "t1": 46.14,
+      "text": "对折 42 次 · 突破 44 万 km，直抵月球！",
+      "keywords": [
+        "42 次",
+        "44 万 km",
+        "月球"
+      ]
+    },
+    {
+      "id": "c15",
+      "t0": 46.28,
+      "t1": 51.8,
+      "text": "对折 103 次 · 超千亿光年，撑爆宇宙！",
+      "keywords": [
+        "103 次",
+        "千亿光年",
+        "宇宙"
+      ]
+    },
+    {
+      "id": "c16",
+      "t0": 52.88,
+      "t1": 57.04,
+      "text": "人类习惯加减法，却总低估翻倍的威力",
+      "keywords": [
+        "加减法",
+        "翻倍"
+      ]
+    },
+    {
+      "id": "c17",
+      "t0": 57.12,
+      "t1": 62.5,
+      "text": "短短一百步，从指尖跨过整个宇宙",
+      "keywords": [
+        "一百步",
+        "整个宇宙"
+      ]
+    }
+  ],
+  "outroQuote": {
+    "t0": 57.12,
+    "headline": "短短一百步",
+    "subline": "从指尖跨过整个宇宙"
+  }
+}

@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "id": "013_dual_machine_agent",
+  "line": "A",
+  "title": "手机发句话，云机24h唤醒家里电脑自动干活",
+  "composition": "DualMachineAgent013",
+  "entry": "src/index.ts",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "audit_profile": "a_line_16x9",
+  "output_mp4": "out/013_dual_machine_agent.mp4",
+  "tts": {
+    "instruct": "You are a helpful assistant. 干脆利落、带极客实战分享感与效率节奏的科技口播，咬字清晰自然，重点词有精神<|endofprompt|>",
+    "speed": 1.06,
+    "chunks": [
+      {
+        "id": "01_pain",
+        "text": "为什么别人的AI像二十四小时数字员工，你的AI却离开人就停工？电脑一锁屏就断联，出门在外连家里的显卡都调不动。",
+        "gap_after": 0.34
+      },
+      {
+        "id": "02_proof",
+        "text": "看我现在的做法，人在外面用手机发句话，海外云机立刻接单，顺着加密隧道直接唤醒家里电脑，远程调显卡、控浏览器，干完活还主动发消息叫我。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "03_cost",
+        "text": "包月租高配显卡云服务器动辄上千，纯靠家里电脑又没法二十四小时随时响应。最划算的解法，其实是把云端大脑和本地肌肉彻底拆开。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "04_arch",
+        "text": "第一步，几十块轻量云机当全天候大脑；第二步，用虚拟局域网配密钥安全穿透回家，零公网端口暴露，直接把重活甩给家里的三零六零显卡和本地拟人浏览器执行。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "05_showcase",
+        "text": "现在它每两小时自动巡逻筛机会、发邮件盯回信，还能零成本在本地跑满血配音配乐。甚至你现在看到的这条视频，都是这套双机管线自己渲染出来的！",
+        "gap_after": 0.38
+      },
+      {
+        "id": "06_cta",
+        "text": "几十块云机盘活家里闲置电脑，比硬租算力省下九成。整套双机架构和避坑清单放评论区了，想要同款二十四小时AI员工环境，也可以找我交流。",
+        "gap_after": 0.7
+      }
+    ],
+    "enabled": false
+  },
+  "audio": {
+    "bgm_style": "apple_tech",
+    "bpm": 104.0,
+    "bgm_gain_db": -25.0,
+    "duck_depth": 0.72,
+    "lead_in_sec": 0.12,
+    "master_wav": "audio/mix_013.wav",
+    "public_wav": "public/mix_013.wav",
+    "pause_policy": {
+      "mode": "adaptive",
+      "min_gap": 0.04,
+      "long_gap_threshold": 0.42,
+      "long_gap_scale": 0.65,
+      "max_gap": 0.34
+    },
+    "cues": [
+      {
+        "match": "为什么别人的AI像二十四小时数字员工你的AI却离开人就停工",
+        "display": "为什么别人的 AI 像 24 小时数字员工，你的 AI 却离开人就停工？",
+        "highlights": [
+          "24 小时数字员工",
+          "离开人就停工"
+        ]
+      },
+      {
+        "match": "电脑一锁屏就断联出门在外连家里的显卡都调不动",
+        "display": "电脑一锁屏就断联，出门在外连家里的显卡都调不动。",
+        "highlights": [
+          "锁屏就断联",
+          "家里的显卡"
+        ]
+      },
+      {
+        "match": "看我现在的做法人在外面用手机发句话海外云机立刻接单顺着加密隧道直接唤醒家里电脑",
+        "display": "看我现在的做法：人在外面用手机发句话，海外云机立刻接单，顺着加密隧道直接唤醒家里电脑",
+        "highlights": [
+          "手机发句话",
+          "加密隧道",
+          "唤醒家里电脑"
+        ]
+      },
+      {
+        "match": "远程调显卡控浏览器干完活还主动发消息叫我",
+        "display": "远程调显卡、控浏览器，干完活还主动发消息叫我。",
+        "highlights": [
+          "调显卡",
+          "控浏览器",
+          "主动发消息"
+        ]
+      },
+      {
+        "match": "包月租高配显卡云服务器动辄上千纯靠家里电脑又没法二十四小时随时响应",
+        "display": "包月租高配 GPU 云服务器动辄上千，纯靠家里电脑又没法 24 小时随时响应",
+        "highlights": [
+          "GPU 云服务器",
+          "24 小时"
+        ]
+      },
+      {
+        "match": "最划算的解法其实是把云端大脑和本地肌肉彻底拆开",
+        "display": "最划算的解法，其实是把「云端大脑」和「本地肌肉」彻底拆开。",
+        "highlights": [
+          "「云端大脑」",
+          "「本地肌肉」"
+        ]
+      },
+      {
+        "match": "第一步几十块轻量云机当全天候大脑第二步用虚拟局域网配密钥安全穿透回家",
+        "display": "第一步：几十块轻量云机当全天候大脑；第二步：Tailscale 配密钥安全穿透回家",
+        "highlights": [
+          "轻量云机",
+          "Tailscale",
+          "安全穿透"
+        ]
+      },
+      {
+        "match": "零公网端口暴露直接把重活甩给家里的三零六零显卡和本地拟人浏览器执行",
+        "display": "零公网端口暴露，直接把重活甩给家里的 RTX 3060 显卡和本地拟人浏览器执行。",
+        "highlights": [
+          "零公网端口暴露",
+          "RTX 3060",
+          "拟人浏览器"
+        ]
+      },
+      {
+        "match": "现在它每两小时自动巡逻筛机会发邮件盯回信还能零成本在本地跑满血配音配乐",
+        "display": "现在它每两小时自动巡逻筛机会、发邮件盯回信，还能零成本在本地跑满血配音配乐",
+        "highlights": [
+          "每两小时自动巡逻",
+          "零成本",
+          "满血配音配乐"
+        ]
+      },
+      {
+        "match": "甚至你现在看到的这条视频都是这套双机管线自己渲染出来的",
+        "display": "甚至你现在看到的这条视频，都是这套双机管线自己渲染出来的！",
+        "highlights": [
+          "这条视频",
+          "自己渲染出来的"
+        ]
+      },
+      {
+        "match": "几十块云机盘活家里闲置电脑比硬租算力省下九成",
+        "display": "几十块云机盘活家里闲置电脑，比硬租算力省下九成。",
+        "highlights": [
+          "盘活家里闲置电脑",
+          "省下九成"
+        ]
+      },
+      {
+        "match": "整套双机架构和避坑清单放评论区了想要同款二十四小时AI员工环境也可以找我交流",
+        "display": "整套双机架构和避坑清单放评论区了，想要同款 24h AI 员工环境也可以找我交流。",
+        "highlights": [
+          "双机架构和避坑清单",
+          "24h AI 员工环境"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "id": "s1_pain",
+        "fixed_t": 0.0,
+        "scene": "shot1_pain_contrast",
+        "label": "SHOT 01 // 痛点对撞",
+        "transitionSec": 0.32
+      },
+      {
+        "id": "s2_proof",
+        "anchor": "看我现在的做法",
+        "fallback_t": 8.5,
+        "lead_s": 0.1,
+        "scene": "shot2_live_wakeup",
+        "label": "SHOT 02 // 真机实录",
+        "transitionSec": 0.35
+      },
+      {
+        "id": "s3_cost",
+        "anchor": "包月租高配显卡云服务器",
+        "fallback_t": 19.5,
+        "lead_s": 0.1,
+        "scene": "shot3_cost_balance",
+        "label": "SHOT 03 // 算力账本",
+        "transitionSec": 0.32
+      },
+      {
+        "id": "s4_arch",
+        "anchor": "第一步几十块轻量云机",
+        "fallback_t": 30.5,
+        "lead_s": 0.1,
+        "scene": "shot4_topology_flow",
+        "label": "SHOT 04 // 三步架构",
+        "transitionSec": 0.38
+      },
+      {
+        "id": "s5_showcase",
+        "anchor": "现在它每两小时自动巡逻",
+        "fallback_t": 48.0,
+        "lead_s": 0.1,
+        "scene": "shot5_triple_showcase",
+        "label": "SHOT 05 // 实战战绩",
+        "transitionSec": 0.35
+      },
+      {
+        "id": "s6_cta",
+        "anchor": "几十块云机盘活家里闲置电脑",
+        "fallback_t": 60.5,
+        "lead_s": 0.1,
+        "scene": "shot6_summary_cta",
+        "label": "SHOT 06 // 架构图谱",
+        "transitionSec": 0.35
+      }
+    ],
+    "beats": [
+      {
+        "t": 0.0,
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s2_proof",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s3_cost",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s4_arch",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s5_showcase",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s6_cta",
+        "strength": 1.0,
+        "kind": "downbeat"
+      }
+    ],
+    "sfx": [
+      {
+        "kind": "ui_pop",
+        "t": 0.08,
+        "gain_db": -10.5,
+        "freq": 720.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s2_proof",
+        "gain_db": -9.5,
+        "freq": 780.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s3_cost",
+        "gain_db": -9.5,
+        "freq": 820.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s4_arch",
+        "gain_db": -9.5,
+        "freq": 880.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s5_showcase",
+        "gain_db": -9.5,
+        "freq": 940.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s6_cta",
+        "gain_db": -9.5,
+        "freq": 840.0
+      }
+    ]
+  },
+  "cover": {
+    "theme": "daylight",
+    "badge": "AI 实战极客 · 双机架构",
+    "headline": "几十块云机 + 家里电脑 = 24h AI 员工",
+    "subline": "云端大脑 × Tailscale 零公网专线 × 本地 RTX 3060，立省 90% 算力费",
+    "accent": "#10B981",
+    "assets": [
+      "public/assets/proof_mobile_chat.png",
+      "public/assets/proof_pc_terminal.png"
+    ],
+    "platforms": [
+      "bilibili",
+      "xhs"
+    ]
+  }
+}

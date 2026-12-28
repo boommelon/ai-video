@@ -1,0 +1,180 @@
+{
+  "recipe_version": "v3.0",
+  "episode_id": "012-neopop-cards",
+  "topic": "3个解耦原语如何让AI视频一套底座直出任意SaaS产品卡片",
+  "generated_at": "2026-12-06T14:29:58",
+  "aspect": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "selected_cluster": {
+    "cluster_id": 19,
+    "auto_label": "SaaS产品演示 / 暖白荧光绿 / 新波普卡片",
+    "stage_mode": "neopop_cards",
+    "router_score": 3.25,
+    "breakdown": {
+      "perf_score": 0.55,
+      "topic_score": 1.55,
+      "aspect_adj": 0.35,
+      "code_adj": 0.8,
+      "collision_penalty": 0.0,
+      "collision_reasons": []
+    },
+    "rel_stats": null,
+    "top_style_tags": [
+      "SaaS产品演示",
+      "暖白荧光绿",
+      "新波普卡片",
+      "短平快卖点",
+      "可编辑PPT",
+      "瑞士平面风"
+    ],
+    "exemplars": []
+  },
+  "dimensions": {
+    "narrative": {
+      "hook_mechanism": "用户痛点直击：“AI做的PPT最怕的不是丑，是生成以后不能改”",
+      "narrative_topology": "痛点破题 -> 解决方案（输入主题/MD直接出16:9 PPTX） -> 现场可编辑演示 -> 生图/SVG拆解/本地运行特性 -> RedSkill获取引导",
+      "ending_mode": "明确行动号召（点击帖子里RedSkill链接获取可编辑PPT制作器）",
+      "target_duration_sec": 24.0
+    },
+    "voice": {
+      "voice_presence": "全程明快女声/中性清晰旁白",
+      "target_rate_chars_per_sec": 4.65,
+      "pause_policy": {
+        "mode": "tight_punchy",
+        "min_gap": 0.04,
+        "long_gap_threshold": 0.42,
+        "long_gap_scale": 0.65,
+        "max_gap": 0.38
+      },
+      "tts_speed": 1.08,
+      "instruct_prompt": "You are a helpful assistant. 用明快利落、充满现代产品演示和干货效率感的中文口播语气讲解，咬字干脆有活力<|endofprompt|>"
+    },
+    "audio_design": {
+      "bgm_style": "neopop_groove",
+      "bpm": 79.3,
+      "bgm_gain_db": -25.0,
+      "duck_depth": 0.72,
+      "sfx_paradigm": "ui_pop",
+      "audio_dramaturgy": "明快节奏配合UI组件弹出，听觉体验像现代App发布会",
+      "ace_step_caption": "upbeat modern SaaS product demo groove, crisp marimba plucks and light muted bass, bright clean electronic minimal, 79 bpm, no vocals"
+    },
+    "direction": {
+      "camera_grammar": "竖屏单画布SaaS功能卡片流（cuts_per_min=0.0），卡片居中紧凑排布",
+      "motion_driver": "矢量UI卡片弹性弹出、模拟鼠标选中文字框及流程图连线动画",
+      "transition_logic": "顶部细长进度条持续推进，每6-8秒平滑切换一张功能主题卡片",
+      "target_cuts_per_min": 0.0,
+      "transition_sec": 0.25
+    },
+    "visual_stage": {
+      "stage_mode": "neopop_cards",
+      "backdrop_mode": "neopop_paper",
+      "hud_mode": "neopop_header",
+      "render_dimension": "2D新拟物/轻波普矢量SaaS演示界面",
+      "color_palette": {
+        "bg": "#F6F4EC",
+        "fg": "#111827",
+        "accent": "#C8FF2E",
+        "secondary": "#FF6B35",
+        "highlight": "#C8FF2E"
+      }
+    },
+    "typography_cover": {
+      "typography_style": "粗黑无衬线体配荧光绿底块，辅以黑描边橙色立体字强化痛点",
+      "subtitle_mode": "capsule_pill",
+      "highlight_craft": "“能改，才叫PPT”采用荧光绿底条高亮，形成强视觉锚点",
+      "safe_zone_policy": "vertical_edge_clear"
+    },
+    "engineering": {
+      "code_harness_recipe": "前端动画框架（HTML/CSS/Motion）渲染SaaS卡片与模拟编辑器交互，辅以少量PPT页面缩略图",
+      "asset_dependency": 1,
+      "reusable_primitives": [
+        "荧光绿底条高亮标题",
+        "新波普黑边硬阴影弹窗卡",
+        "模拟PPT可编辑选框动效"
+      ]
+    }
+  },
+  "bucket_targets": {
+    "v_bright": {
+      "n": 4,
+      "p10": 0.898,
+      "p50": 0.928,
+      "p90": 0.936
+    },
+    "v_dark_ratio": {
+      "n": 4,
+      "p10": 0.001,
+      "p50": 0.002,
+      "p90": 0.005
+    },
+    "negative_space_ratio": {
+      "n": 4,
+      "p10": 0.819,
+      "p50": 0.866,
+      "p90": 0.875
+    },
+    "cuts_per_min": {
+      "n": 4,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 0.837
+    },
+    "shot_pace_slope": {
+      "n": 4,
+      "p10": -2.652,
+      "p50": -1.21,
+      "p90": -0.013
+    },
+    "v_motion": {
+      "n": 4,
+      "p10": 0.001,
+      "p50": 0.002,
+      "p90": 0.003
+    },
+    "v_static_ratio": {
+      "n": 4,
+      "p10": 0.765,
+      "p50": 0.842,
+      "p90": 0.952
+    },
+    "a_bpm": {
+      "n": 4,
+      "p10": 67.72,
+      "p50": 79.35,
+      "p90": 104.0
+    },
+    "a_voice_snr_proxy": {
+      "n": 4,
+      "p10": 10.914,
+      "p50": 13.475,
+      "p90": 16.007
+    },
+    "audio_drop_count": {
+      "n": 4,
+      "p10": 21.8,
+      "p50": 29.5,
+      "p90": 40.7
+    },
+    "asr_rate_active": {
+      "n": 4,
+      "p10": 4.174,
+      "p50": 4.65,
+      "p90": 5.707
+    },
+    "pause_gt_0_5s_ratio": {
+      "n": 4,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 0.0
+    },
+    "vertical_ratio": 1.0,
+    "audio_drop_per_min": {
+      "n": 4,
+      "p10": 20.258,
+      "p50": 21.944,
+      "p90": 25.401
+    }
+  }
+}

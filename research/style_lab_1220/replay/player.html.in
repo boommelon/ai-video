@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墙倒的那一拍 · 声画实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101315;color:#f5f3ec;font:15px/1.55 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;--mint:#aaf9ca;--yellow:#ffd081;--line:#333b40;--dim:#abb7bd;font-variant-numeric:tabular-nums}
+main{max-width:1010px;margin:auto;padding:30px 24px}header,.row,.transport,.choices{display:flex;align-items:center;gap:10px}header{justify-content:space-between;color:var(--mint);letter-spacing:2px;font:600 12px monospace}header span{color:var(--dim);letter-spacing:1px}h1{font-size:clamp(26px,4vw,38px);margin:14px 0 4px;letter-spacing:-1px}p{color:var(--dim);margin:0 0 18px;font-size:14px}.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}section{background:#191e21;border:1px solid var(--line);border-radius:18px;overflow:hidden;padding:18px}.view{background:#161b1f}.row{justify-content:space-between}canvas{display:block;width:100%}#stage{border-radius:10px;margin:13px auto;background:#0c1013}#chart{margin:12px 0}small,.muted,label{font-size:13px;color:var(--dim)}b{font-weight:600}strong{color:var(--mint)}button,select{appearance:none;border:1px solid #414c52;border-radius:10px;background:#252c30;color:inherit;font:inherit;min-height:42px;padding:7px 12px;cursor:pointer}button:hover,select:hover{border-color:var(--mint)}button:disabled{cursor:default;opacity:.4}select{width:100%;margin-top:5px;background:#252c30 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1L7 7L13 1' fill='none' stroke='%23abb7bd' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;color:white;font-size:14px;padding-right:30px}.transport button:first-child,.sel{background:var(--mint);border-color:var(--mint);color:#101b16;font-weight:650}input{accent-color:var(--mint);min-width:50px;flex:1;cursor:pointer;margin:0}.transport{font:14px monospace}.transport button{min-width:74px}aside{display:grid;gap:14px}label{display:block;flex:1;min-width:0}.choices{gap:6px;margin:10px 0}.choices button{padding:7px 5px;flex:1;font-size:14px}#modes button{font-size:13px;padding:6px 2px}#modes button:nth-child(2),#modes button:nth-child(3){flex:1.38}.metric{display:flex;gap:9px;margin-top:15px}.metric div{flex:1;background:#101518;border-radius:9px;padding:10px}.metric b{display:block;font-size:20px;color:var(--mint)}h2{font-size:16px;margin:0 0 9px}.link{border:0;background:none;color:var(--mint);font-size:14px;padding:4px;min-height:28px}.line{border-top:1px solid var(--line);margin:14px 0}.hint{font-size:13px;color:var(--yellow);min-height:21px}.key{display:flex;gap:16px;font-size:12px;color:var(--dim)}.key span:before{content:'●';color:var(--color);margin-right:5px}footer{color:var(--dim);font-size:13px;margin:16px 3px}button:focus-visible,select:focus-visible{outline:2px solid var(--yellow)}[hidden]{display:none!important}
+@media(max-width:750px){main{max-width:530px;padding:15px 12px}.grid{display:block}.view{margin-bottom:12px}section{padding:13px}h1{margin-top:8px}p{margin-bottom:12px}#stage{max-height:245px;object-fit:contain}.metric b{font-size:18px}#chart{margin:7px 0}header{font-size:11px}.transport{font-size:13px}.row{gap:7px}.key{gap:10px}}
+</style>
+<main>
+<header>AI VIDEO　/　B004 <span>声画实验　01</span></header>
+<h1>墙倒的那一拍</h1>
+<p>同一条弹球轨迹，换个地方切入音乐。你更在意连击跟拍的次数，还是墙倒那一下特别准？</p>
+<div class="grid"><div>
+<section class="view">
+<div class="row"><b id="now">轨迹回放</b><small id="status"></small></div>
+<canvas id="stage" width="984" height="612" aria-label="原模拟的弹球与砖墙轨迹示意"></canvas>
+<div class="transport"><button id="play">播放</button><input type="range" min="432" max="935" id="seek" value="432" aria-label="定位到画面帧"><span id="time"></span></div>
+<div id="info"><div class="line"></div>
+<div class="key"><span style="--color:#aaf9ca">碎砖</span><span style="--color:#96a0ff">音乐突起</span><span style="--color:#ffd081">倒墙</span></div>
+<canvas id="chart" width="980" height="124" aria-label="碎砖与音乐瞬态的对照时间轴"></canvas>
+<div class="metric"><div><small>命中时刻</small><b id="count"></b></div><div><small>倒墙偏差</small><b id="error"></b></div><div><small>音乐切入</small><b id="entry"></b></div></div></div>
+<div id="blind" hidden><div class="choices"><button id="left">听 A</button><button id="right">听 B</button><button id="show">揭晓</button></div><small>同曲、同画面，只改切入点。每次从头听，先凭直觉选一个。</small></div>
+</section>
+</div>
+<aside>
+<section>
+<div class="row"><h2>音乐从哪儿开始</h2><button class="link" id="test">随机盲听 A / B</button></div>
+<select id="song" aria-label="音乐"><option value="c1">01　酸爵士 · 铜管</option><option value="c2">02　嘻哈 · 重鼓</option><option value="c3">03　电子摇摆</option></select>
+<div id="modes" class="choices"><button>原切点</button><button>连击优先</button><button>倒墙优先</button><button>折中</button></div>
+<div id="explain" class="muted"></div><div class="hint" id="message" role="status"></div>
+</section>
+<section>
+<div class="row"><b>改一次物理参数</b><button id="reset" class="link">恢复原版</button></div>
+<div class="row" style="margin-top:12px"><label>后段牵引<select id="pull"></select></label><label>逐砖提速<select id="step"></select></label><label>墙体位置<select id="shift"><option value="0">原位</option><option value="48">右移 48</option></select></label></div>
+<div class="choices"><button id="late">试试晚倒</button><button id="miss">试试没倒</button></div>
+<div class="line"></div><div class="row"><small>倒墙提示</small><strong id="cue"></strong></div>
+<div class="choices" id="labels"><button>写死 12.40 秒</button><button>跟随倒墙</button></div>
+<div class="muted" id="comparison"></div>
+</section>
+</aside></div>
+<footer>取自《破次元》V4 第 7.20–15.60 秒的模拟数据。只播放工程里的三首候选配乐，未加碎砖声、低音和原片包装。图中“倒墙提示”用于比较字幕排程。音乐突起由频谱变化估计，可能来自鼓、铜管或其他声音。同帧碎砖算一个时刻，前后 50 毫秒内一对一计数。显示值按 60 帧排程计算，设备播放可能有延迟。</footer>
+</main>
+<script>
+const d=__DATA__;
+const $=id=>document.getElementById(id), g=$('stage').getContext('2d'), q=$('chart').getContext('2d');
+for(const k of ['pull','step'])for(const v of d[k+'s'])$(k).add(new Option(v,v));
+let run,mode=1,dynamic=1,choice,track,frame=d.start,ctx,node,zero,anim,serial=0,order=null,busy=false;
+const cache={};
+function stop(){
+ serial++;cancelAnimationFrame(anim);if(node){node.stop();node.disconnect();node=null}busy=false;$('play').textContent='播放'
+}
+async function play(){
+ if(node||busy){stop();return}
+ if(frame>=d.end-1)frame=d.start;
+ const id=++serial;busy=true;$('play').textContent='加载中';
+ try{
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+  const key=track;
+  cache[key]??=ctx.decodeAudioData(Uint8Array.from(atob(d.songs[key]),c=>c.charCodeAt(0)).buffer);
+  const buf=await cache[key];if(id!==serial)return;
+  node=ctx.createBufferSource();node.buffer=buf;
+  const vol=ctx.createGain();vol.gain.value=.55;node.connect(vol).connect(ctx.destination);
+  const start=ctx.currentTime+.055;
+  zero=start-(frame-d.start)/60;
+  node.start(start,(d.base+choice.offset+frame-d.start)/60,(d.end-frame)/60);
+  $('play').textContent='暂停';busy=false;
+  function tick(){
+   if(id!==serial)return;
+   frame=Math.min(d.end-1,Math.max(frame,d.start+Math.floor(60*(ctx.currentTime-zero))));draw();
+   if(ctx.currentTime>=zero+(d.end-d.start)/60)stop();else anim=requestAnimationFrame(tick)
+  } tick()
+ }catch(e){if(id===serial){stop();$('message').textContent='音频无法播放，请下载后在浏览器中打开。'}}
+}
+function switchMode(i,autoplay=false){
+ stop();frame=d.start;mode=i;track=$('song').value;
+ run=d.runs.find(r=>['shift','step','pull'].every(k=>r[k]===+$(k).value));
+ if(!run.c&&mode>=2)mode=1;
+ choice=run.m[track].choices[mode];
+ [...$('modes').children].forEach((b,i)=>{b.className=i===mode?'sel':'';b.disabled=i>=2&&!run.c});
+ $('test').disabled=!run.c||run.m[track].priority===run.m[track].offset;
+ $('modes').hidden=$('info').hidden=!!order;$('blind').hidden=!order;
+ $('test').hidden=!!order;
+ for(const k of ['pull','step','shift','song','late','miss','reset'])$(k).disabled=!!order;
+ $('now').textContent=order?'盲听 · '+(order.indexOf(mode)?'B':'A'):'轨迹回放';
+ $('explain').textContent=order?'随机比较连击优先和倒墙优先。两版配乐、模拟数据相同。':['统一从配乐第 8.30 秒开始。','在前后半秒内挑一个切点，让尽量多的碎砖碰上音乐突起。','先让墙倒的瞬间对上音乐突起，再争取更多碎砖跟拍。','允许倒墙偏差最多 3 帧，在此范围内让更多碎砖对上。'][mode];
+ $('message').textContent=!run.c?'本组没有倒墙，无法比较。':!order&&$('test').disabled?'本组两种策略切点相同。':'';
+ $('count').textContent=choice.matches+' / '+new Set(run.hits).size;
+ $('entry').textContent=((d.base+choice.offset)/60).toFixed(3)+' s';
+ $('error').textContent=choice.gap===null?'—':Math.round(choice.gap*1000/60)+' ms';
+ labels();if(autoplay)play()
+}
+function labels(){
+ [...$('labels').children].forEach((b,i)=>b.className=i===dynamic?'sel':'');
+ $('cue').textContent=dynamic&&!run.cue?'不显示':((dynamic?run.cue:d.fixed)/60).toFixed(2)+' 秒';
+ const delta=d.fixed-run.c;
+ $('comparison').textContent=run.c?'墙在 '+(run.c/60).toFixed(3)+' 秒倒下。固定提示'+(delta===0?'正好同步。':(delta<0?'早了 ':'晚了 ')+Math.abs(delta)+' 帧。'):'到结束时还剩 '+(15-run.hits.length)+' 块。固定提示仍会宣布墙倒。';
+ draw()
+}
+function draw(){
+ $('seek').value=frame;$('time').textContent=(frame/60).toFixed(2)+' s';
+ const ix=frame-d.start,fallen=run.c!==null&&frame>=run.c,marked=dynamic?fallen:frame>=d.fixed;
+ const removed=new Map(run.events.filter(([f])=>f<=frame).map(([f,b])=>[b,f]));
+ $('status').textContent='碎砖 '+removed.size+' / 15　'+(fallen?'已倒墙':'未倒墙');
+ g.setTransform(1.2,0,0,1.2,0,0);g.fillStyle='#0c1013';g.fillRect(0,0,820,510);
+ g.fillStyle='#202a2f';for(let x=12;x<820;x+=28)for(let y=12;y<510;y+=28)g.fillRect(x,y,2,2);
+ const palette=['#93a3ff','#88e9bc','#f5bf6b','#44535d'];
+ d.bricks.forEach(([x,y],i)=>{
+  x+=run.shift;let f=i>=15&&fallen?run.c:removed.get(i);
+  g.fillStyle=palette[Math.floor(i/5)];
+  if(f!==undefined){
+   let t=(frame-f)/17;if(t>=1)return;
+   g.globalAlpha=1-t;for(let k=0;k<7;k++){let a=k*2.4+i;g.fillRect(x+52+Math.cos(a)*78*t,y+26+Math.sin(a)*64*t+t*t*40,9,9)}
+   g.globalAlpha=1;return;
+  }
+  g.beginPath();g.roundRect(x,y,112,56,8);g.fill();
+  g.fillStyle='#0c101340';g.fillRect(x+7,y+45,98,5);
+  if(i>=15){g.fillStyle='#9da9ad';g.fillRect(x+51,y+23,10,10)}
+ });
+ for(let j=Math.max(0,ix-12);j<=ix;j++){
+  const [x,y]=run.xy[j];g.globalAlpha=(1-(ix-j)/13)**2;g.fillStyle=j===ix?'#fff':'#a3fbd1';g.beginPath();g.arc(x,y,20*(1-(ix-j)/16),0,Math.PI*2);g.fill()
+ }
+ g.globalAlpha=1;
+ g.fillStyle=marked?'#ffd081':'#8897a0';g.textAlign='center';g.font='bold 29px sans-serif';
+ g.fillText(marked?'整面硬墙，自己塌了！':ix<38?'↑  从右侧发射':'',410,479);
+ if(order)return;
+ q.clearRect(0,0,980,124);
+ const bar=(f,y,h,c,w=4)=>{if(f>=d.start&&f<d.end){q.fillStyle=c;q.fillRect(4+968*(f-d.start)/(d.end-d.start),y,w,h)}};
+ for(const f of run.hits)bar(f,14,38,'#aaf9ca',6);
+ for(const f of d.peaks[track])bar(f-d.base-choice.offset+d.start,70,33,'#96a0ff');
+ bar(run.c,4,111,'#ffd081',4);bar(frame,0,124,'#fff',3)
+}
+$('play').onclick=play;
+$('seek').oninput=()=>{stop();frame=+$('seek').value;draw()};
+for(const k of ['pull','step','shift','song'])$(k).onchange=()=>switchMode(mode);
+[...$('modes').children].forEach((b,i)=>b.onclick=()=>switchMode(i,true));
+[...$('labels').children].forEach((b,i)=>b.onclick=()=>{dynamic=i;labels()});
+function preset(p){$('shift').value=0;$('step').value=42;$('pull').value=p;dynamic=p===.22?1:0;switchMode(1)}
+$('reset').onclick=()=>{$('song').value='c1';preset(.22)};
+$('miss').onclick=()=>preset(0);$('late').onclick=()=>preset(.08);
+$('test').onclick=()=>{order=Math.random()<.5?[1,2]:[2,1];switchMode(order[0],true)};
+$('left').onclick=()=>switchMode(order[0],true);$('right').onclick=()=>switchMode(order[1],true);
+$('show').onclick=()=>{const a=order[0];order=null;switchMode(mode);$('message').textContent=a===1?'A 连击优先，B 倒墙优先。':'A 倒墙优先，B 连击优先。'};
+preset(.22);
+</script></html>

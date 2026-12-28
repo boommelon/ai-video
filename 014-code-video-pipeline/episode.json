@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "id": "014_code_video_pipeline",
+  "line": "A",
+  "title": "发视频翻车后，我用代码搭了防翻车AI产线",
+  "composition": "CodeVideoPipeline014",
+  "entry": "src/index.ts",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "audit_profile": "a_line_16x9",
+  "output_mp4": "out/014_code_video_pipeline.mp4",
+  "style": {
+    "preset": "editorial_neopop",
+    "name": "新波普杂志拼贴风",
+    "cluster_id": 19,
+    "stage_mode": "neopop_cards",
+    "worldview": "暖米纸质感底 (#FBF9F4) + 2.5px 粗黑硬边框 + 荧光绿/亮橙硬投影杂志贴纸",
+    "layout_grammar": "不对称杂志排版 + 粗黑贴纸弹跳 + 高饱和色块快切（小红书极吸睛）",
+    "subtitle_mode": "sticker_bold",
+    "palette": {
+      "bg": "#FBF9F4",
+      "surface": "#FFFFFF",
+      "ink": "#111111",
+      "accent": "#B4F74A",
+      "accent2": "#FF5C35"
+    },
+    "bgm_style": "neopop_groove",
+    "bpm": 94.0,
+    "cover_theme": "neopop",
+    "anti_collision": {
+      "last_used_preset": "daylight_bento",
+      "alternatives": [
+        {
+          "preset": "noir_terminal",
+          "name": "暗黑极客终端 × 动能大字报",
+          "score": 2.25
+        },
+        {
+          "preset": "infinite_whiteboard",
+          "name": "一镜到底无限白板漫游",
+          "score": 0.0
+        },
+        {
+          "preset": "iso_3d_factory",
+          "name": "3D 等距数字工厂",
+          "score": -1.2
+        }
+      ]
+    }
+  },
+  "tts": {
+    "instruct": "You are a helpful assistant. 干脆利落、带真实踩坑复盘与极客反转爽感的口播，咬字清晰自然，重点词有精神<|endofprompt|>",
+    "speed": 1.06,
+    "chunks": [
+      {
+        "id": "01_crash",
+        "text": "昨天刚发一条视频，封面直接被平台横裁掉一半，首帧还一片惨白，折腾三小时返工，最后还是翻了车。",
+        "gap_after": 0.34
+      },
+      {
+        "id": "02_rework",
+        "text": "那一刻我彻底想明白，做视频最耗命的根本不是剪辑，而是每次改一句台词，全流程就得靠人肉重来一遍。",
+        "gap_after": 0.34
+      },
+      {
+        "id": "03_live_diff",
+        "text": "所以我把整条视频写成了代码工程。今天现场只改这一句台词，家里三零六零显卡自动跳过没改的五句，零接口费重录并逐字锁死转场。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "04_gate_catch",
+        "text": "最狠的是出片前它先给自己做体检，昨天坑过我的首帧发白、封面裁切，连小红书敏感词，门禁直接亮红灯拦停并自动修好。",
+        "gap_after": 0.36
+      },
+      {
+        "id": "05_zero_edit",
+        "text": "B站和小红书草稿也自动填好，只等你最后确认。没错，你现在看的这条片子，从翻车到重出，我一秒剪映都没开。",
+        "gap_after": 0.38
+      },
+      {
+        "id": "06_cta",
+        "text": "把三小时人肉返工压成三分钟全自动，零订阅费还不怕漏检。整套防翻车代码视频清单放评论区了，想要同款欢迎交流。",
+        "gap_after": 0.7
+      }
+    ],
+    "enabled": false
+  },
+  "audio": {
+    "bgm_style": "neopop_groove",
+    "bpm": 94.0,
+    "bgm_gain_db": -25.0,
+    "duck_depth": 0.72,
+    "lead_in_sec": 0.12,
+    "master_wav": "audio/mix_014_code_video_pipeline.wav",
+    "public_wav": "public/mix_014_code_video_pipeline.wav",
+    "pause_policy": {
+      "mode": "adaptive",
+      "min_gap": 0.04,
+      "long_gap_threshold": 0.42,
+      "long_gap_scale": 0.65,
+      "max_gap": 0.34
+    },
+    "cues": [
+      {
+        "match": "昨天刚发一条视频封面直接被平台横裁掉一半首帧还一片惨白",
+        "display": "昨天刚发一条视频，封面直接被平台横裁掉一半，首帧还一片惨白",
+        "highlights": [
+          "横裁掉一半",
+          "一片惨白"
+        ]
+      },
+      {
+        "match": "折腾三小时返工最后还是翻了车",
+        "display": "折腾三小时返工，最后还是翻了车。",
+        "highlights": [
+          "三小时返工",
+          "翻了车"
+        ]
+      },
+      {
+        "match": "那一刻我彻底想明白做视频最耗命的根本不是剪辑",
+        "display": "那一刻我彻底想明白：做视频最耗命的根本不是剪辑",
+        "highlights": [
+          "根本不是剪辑"
+        ]
+      },
+      {
+        "match": "而是每次改一句台词全流程就得靠人肉重来一遍",
+        "display": "而是每次改一句台词，全流程就得靠人肉重来一遍。",
+        "highlights": [
+          "改一句台词",
+          "人肉重来"
+        ]
+      },
+      {
+        "match": "所以我把整条视频写成了代码工程今天现场只改这一句台词",
+        "display": "所以我把整条视频写成了代码工程：今天现场只改这一句台词",
+        "highlights": [
+          "代码工程",
+          "只改这一句"
+        ]
+      },
+      {
+        "match": "家里三零六零显卡自动跳过没改的五句零接口费重录并逐字锁死转场",
+        "display": "家里 3060 自动跳过没改的五句，零 API 费重录并逐字锁死转场。",
+        "highlights": [
+          "自动跳过",
+          "零 API 费",
+          "锁死转场"
+        ]
+      },
+      {
+        "match": "最狠的是出片前它先给自己做体检昨天坑过我的首帧发白封面裁切",
+        "display": "最狠的是出片前它先给自己做体检——昨天坑过我的首帧发白、封面裁切",
+        "highlights": [
+          "给自己做体检",
+          "首帧发白",
+          "封面裁切"
+        ]
+      },
+      {
+        "match": "连小红书敏感词门禁直接亮红灯拦停并自动修好",
+        "display": "连小红书敏感词，门禁直接亮红灯拦停并自动修好。",
+        "highlights": [
+          "亮红灯拦停",
+          "自动修好"
+        ]
+      },
+      {
+        "match": "B站和小红书草稿也自动填好只等你最后确认",
+        "display": "B 站和小红书草稿也自动填好，只等你最后确认。",
+        "highlights": [
+          "草稿自动填好"
+        ]
+      },
+      {
+        "match": "没错你现在看的这条片子从翻车到重出我一秒剪映都没开",
+        "display": "没错，你现在看的这条片子，从翻车到重出，我一秒剪映都没开。",
+        "highlights": [
+          "一秒剪映都没开"
+        ]
+      },
+      {
+        "match": "把三小时人肉返工压成三分钟全自动零订阅费还不怕漏检",
+        "display": "把三小时人肉返工压成三分钟全自动，零订阅费还不怕漏检。",
+        "highlights": [
+          "三分钟全自动",
+          "不怕漏检"
+        ]
+      },
+      {
+        "match": "整套防翻车代码视频清单放评论区了想要同款欢迎交流",
+        "display": "整套防翻车代码视频清单放评论区了，想要同款欢迎交流。",
+        "highlights": [
+          "防翻车",
+          "欢迎交流"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "id": "s1_crash",
+        "fixed_t": 0.0,
+        "scene": "shot1_real_crash",
+        "label": "01 // 真实翻车现场",
+        "transitionSec": 0.3
+      },
+      {
+        "id": "s2_rework",
+        "anchor": "那一刻我彻底想明白",
+        "fallback_t": 10.0,
+        "lead_s": 0.1,
+        "scene": "shot2_rework_hell",
+        "label": "02 // 返工死循环",
+        "transitionSec": 0.3
+      },
+      {
+        "id": "s3_live_diff",
+        "anchor": "所以我把整条视频写成了代码工程",
+        "fallback_t": 20.0,
+        "lead_s": 0.1,
+        "scene": "shot3_filmstrip_diff",
+        "label": "03 // 改一句只重录一句",
+        "transitionSec": 0.3
+      },
+      {
+        "id": "s4_gate_catch",
+        "anchor": "最狠的是出片前它先给自己做体检",
+        "fallback_t": 33.0,
+        "lead_s": 0.1,
+        "scene": "shot4_receipt_gate",
+        "label": "04 // 机器抓包反杀",
+        "transitionSec": 0.3
+      },
+      {
+        "id": "s5_zero_edit",
+        "anchor": "B站和小红书草稿也自动填好",
+        "fallback_t": 47.0,
+        "lead_s": 0.1,
+        "scene": "shot5_zero_jianying",
+        "label": "05 // 一秒剪映没开",
+        "transitionSec": 0.3
+      },
+      {
+        "id": "s6_poster_cta",
+        "anchor": "把三小时人肉返工压成三分钟",
+        "fallback_t": 57.0,
+        "lead_s": 0.1,
+        "scene": "shot6_poster_outro",
+        "label": "06 // 防翻车清单",
+        "transitionSec": 0.3
+      }
+    ],
+    "beats": [
+      {
+        "t": 0.0,
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s2_rework",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s3_live_diff",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s4_gate_catch",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s5_zero_edit",
+        "strength": 1.0,
+        "kind": "downbeat"
+      },
+      {
+        "segment": "s6_poster_cta",
+        "strength": 1.0,
+        "kind": "downbeat"
+      }
+    ],
+    "sfx": [
+      {
+        "kind": "ui_pop",
+        "t": 0.08,
+        "gain_db": -10.5,
+        "freq": 720.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s2_rework",
+        "gain_db": -9.5,
+        "freq": 780.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s3_live_diff",
+        "gain_db": -9.5,
+        "freq": 840.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s4_gate_catch",
+        "gain_db": -9.5,
+        "freq": 900.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s5_zero_edit",
+        "gain_db": -9.5,
+        "freq": 960.0
+      },
+      {
+        "kind": "ui_pop",
+        "segment": "s6_poster_cta",
+        "gain_db": -9.5,
+        "freq": 820.0
+      }
+    ]
+  },
+  "cover": {
+    "theme": "neopop",
+    "badge": "防翻车实录 · ISSUE 014",
+    "headline": "发视频翻车后，我一秒剪映都没开",
+    "subline": "改 1 句只重录 1 句 × 自动拦停封面裁切与首帧发白",
+    "accent": "#B4F74A",
+    "assets": [
+      "check/neopop_s1_f0.png",
+      "check/neopop_s3_film.png"
+    ],
+    "platforms": [
+      "bilibili",
+      "xhs"
+    ]
+  }
+}

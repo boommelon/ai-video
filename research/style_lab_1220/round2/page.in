@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>等哪一下？｜慢半拍 · 片场试映</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081818;color:#e8e9dc;font:15px/1.6 system-ui,sans-serif}
+main{width:min(980px,94%);margin:auto;padding:25px 0 40px}
+nav,footer,.bar,.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+nav{justify-content:space-between;padding:0 0 16px;border-bottom:1px solid #354842}
+small,.num{font:12px/1.6 monospace;color:#d4b77a;letter-spacing:.11em}
+h1{font:500 clamp(28px,5vw,52px)/1.2 serif;margin:12px 0 18px}
+h2{font-size:18px;font-weight:500}p{margin:8px 0 14px}
+section{display:grid;grid-template-columns:min(39vw,366px) 1fr;align-items:center;gap:6%;padding:25px 0}
+video{width:100%;aspect-ratio:9/16;display:block;background:#041214;border-radius:14px;object-fit:cover;cursor:pointer}
+button{color:inherit;font:inherit;border:1px solid #41605b;background:#102b29;padding:8px 14px;border-radius:9px;cursor:pointer}
+button:hover{border-color:#e0c084}button.on,#play{color:#0c2826;background:#ecd7a4;border-color:#e7be76;font-weight:600}
+label,summary{cursor:pointer}input{accent-color:#f0b762}
+input[type=range]{width:100%;margin:17px 0}
+aside{margin:21px 0;padding:16px 0;border-top:1px solid #3b504c;border-bottom:1px solid #3b504c}
+aside p{min-height:3.2em;color:#bfcfca}#clock{margin-left:auto;font:14px monospace}
+details{color:#abbfb6;margin-top:14px}summary{color:#f1dca8}
+footer{border-top:1px solid #354842;padding-top:12px;font-size:13px;color:#b6c6ba}
+@media(max-width:690px){section{display:flex;flex-direction:column;gap:14px;padding:14px 0}video{width:min(60vw,34vh)}article{width:100%}main{padding:12px 0}h1{font-size:25px;margin:3px 0 10px}aside{margin:10px 0;padding:10px 0}button{font-size:14px;padding:6px 9px}nav small{display:none}input[type=range]{margin:8px 0}aside p{min-height:0}h2{margin:4px 0 9px}}
+</style>
+<main><nav><div class="line"><button id="music">慢半拍</button><button id="game">打砖块</button></div><small>STUDY　02 — 04　 /　60 FPS</small></nav>
+<section><video id="v" playsinline preload="auto" aria-label="对照样片" tabindex="0"></video>
+<article><small id="mark"></small><h1 id="title"></h1>
+<div class="bar"><button id="play">播放</button><button id="prev">−1 帧</button><button id="next">+1 帧</button><button id="mute">静音</button><span id="clock"></span></div>
+<input aria-label="画面帧号" type="range" value="0" id="seek"><div class="bar"><button id="cue">看结尾</button><button id="back">重播</button><label><input type="checkbox" id="hold">揭晓前停住</label></div>
+<aside><h2>换一版看同一刻</h2><div class="bar" id="variants"></div><p id="hint"></p></aside>
+<details><summary>看过后再读实验记录</summary><p id="report"></p><p id="count"></p></details>
+</article></section>
+<footer>离线试映　·　7 段原速画面　·　方向键逐帧，空格播放。浏览器定位精度取决于设备。</footer>
+</main><script>
+const media=MEDIA,summary=SAMPLE;
+const $=s=>document.getElementById(s),v=$('v'),bar=$('seek'),hold=$('hold');
+const sets=[
+{keys:['coda','together','linear'],names:['慢半拍','同时到','匀速起步'],tips:['十颗金珠归位后，给最后一颗红珠留出 37 帧。','所有珠子一起归位，听听最后一串上行音提早出现的感觉。','前十条轨道保持相位匀速，红珠单独放慢。和慢半拍版对比归位前的节奏。'],total:684,cut:510,from:396,header:'你在等哪一颗？',tag:'01　 /　滑轨琴',note:'第 514 帧金珠停在中线。慢半拍版里红珠在第 551 帧归位，回应的音符从下排传到上排。两位模型看完结局前的静帧都提到了红珠可能迟到。未做真人偏好测试。'},
+{keys:['plain','ball','crack','pause'],names:['基准','只改球','加裂缝和灯','晚倒墙'],tips:['去掉顶栏和侧边提示，保留分数。先猜最后一块红砖消失后会发生什么。','加大碰撞时球的横向拉伸，计分牌动作沿用原值。','每块黑砖上有三盏灯，对应同一列的三块彩砖。','保留裂缝和灯。黑砖再撑 16 帧，重音和通关加分跟着往后移。'],total:360,cut:287,from:240,header:'最后一砖之后呢？',tag:'02　 /　连锁反应',note:'最后一块彩砖在第 294 帧消失。原时机同时倒墙，延迟版第 310 帧才倒。分阶段盲审中，有灯版预判到了清掉最后一块红砖会引爆整墙。静帧取样有限，不能把结果换算成留存率。'}];
+let group,choice,loading=false,rev=0;
+function frame(){return Math.max(0,Math.min(group.total-1,Math.floor(60*v.currentTime+.001)))}
+function goto(f){v.currentTime=(Math.min(group.total-1,Math.max(0,f))+.1)/60;ui()}
+function ui(){bar.value=frame();$('clock').textContent='F '+String(frame()).padStart(3,'0')+' / '+(group.total-1);$('play').textContent=v.paused?'播放':'暂停'}
+function tick(){if(!loading&&hold.checked&&frame()>=group.cut&&!v.paused){v.pause();goto(group.cut);hold.checked=false}if(!loading)ui();requestAnimationFrame(tick)}
+function start(){v.play().catch(()=>ui())}
+function choose(i,reset=false){
+ const target=reset?0:frame(),was=!v.paused&&!reset,id=++rev;
+ choice=i;loading=true;v.pause();v.onloadedmetadata=()=>{if(id!=rev)return;goto(target);loading=false;if(was)start()};
+ v.src=media[group.keys[i]];$('hint').textContent=group.tips[i];
+ [...$('variants').children].forEach((b,j)=>b.classList.toggle('on',j==i))
+}
+function scene(n){
+ group=sets[n];bar.max=group.total-1;$('title').textContent=group.header;$('mark').textContent=group.tag;$('report').textContent=group.note;
+ $('music').classList.toggle('on',n===0);$('game').classList.toggle('on',n===1);
+ $('variants').replaceChildren(...group.names.map((x,i)=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>choose(i);return b}));
+ document.querySelector('details').open=false;choose(0,true)
+}
+function step(d){v.pause();goto(frame()+d)}
+function toggle(){if(!v.paused)return v.pause();if(v.ended)goto(0);start()}
+$('music').onclick=()=>scene(0);$('game').onclick=()=>scene(1);
+$('play').onclick=v.onclick=toggle;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('mute').onclick=()=>{v.muted=!v.muted;$('mute').textContent=v.muted?'开声音':'静音'};
+$('back').onclick=()=>{goto(0);start()};$('cue').onclick=()=>{goto(group.from);start()};
+bar.oninput=()=>{v.pause();goto(+bar.value)};
+document.onkeydown=e=>{if(e.target.matches('button,input,summary'))return;if(e.key===' '){e.preventDefault();toggle()}if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)};
+$('count').textContent='另测项目样本库，共 '+summary.all.total+' 段，含 '+summary.all.portrait+' 段竖屏。数据只反映样本的声画特征。';
+scene(0);tick()
+</script></html>

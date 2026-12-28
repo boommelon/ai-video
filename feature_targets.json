@@ -1,0 +1,295 @@
+{
+  "version": "1.0",
+  "created_at": "2026-12-04",
+  "description": "Stage 1 hard gates and target bands derived from Bilibili clc form=C Top25% (n=36, >=1.76M plays), dy_ref vibe benchmarks, metrics_bili narrated animation, and 004-006 baseline failures.",
+  "visual_targets": {
+    "v_bright": {
+      "hard_min": 0.25,
+      "target_range": [
+        0.35,
+        0.7
+      ],
+      "note": "Reject dark-void templates (004-006 were 0.079-0.116; clc form=C Top25 median 0.617, dy_ref 0.154-0.242)"
+    },
+    "v_dark_ratio": {
+      "hard_max": 0.35,
+      "target_range": [
+        0.02,
+        0.2
+      ],
+      "note": "Fraction of pixels with V < 0.15 (004-006 were 0.819-0.933; clc form=C Top25 median 0.046, p75 0.163)"
+    },
+    "v_fg": {
+      "hard_min": 0.35,
+      "target_range": [
+        0.48,
+        0.75
+      ],
+      "note": "Foreground pixel ratio differing from frame median bg (004-006 were 0.066-0.161; clc form=C Top25 median 0.614)"
+    },
+    "v_fg_3s": {
+      "hard_min": 0.3,
+      "target_range": [
+        0.42,
+        0.75
+      ],
+      "note": "First 3s foreground density (clc form=C Top25 median 0.597, p25 0.425)"
+    },
+    "v_edge": {
+      "hard_min": 0.04,
+      "target_range": [
+        0.052,
+        0.085
+      ],
+      "note": "Visual detail / gradient magnitude (004-006 were 0.019-0.033; clc form=C Top25 median 0.067)"
+    },
+    "v_motion": {
+      "hard_min": 0.015,
+      "target_range": [
+        0.02,
+        0.035
+      ],
+      "note": "Mean frame-to-frame motion at 10fps (004-006 were 0.0031-0.0085; clc form=C Top25 median 0.0235, dy_ref 0.0225-0.0235)"
+    },
+    "v_motion_3s": {
+      "hard_min": 0.012,
+      "target_range": [
+        0.018,
+        0.04
+      ],
+      "note": "First 3s continuous motion (clc form=C Top25 median 0.0219)"
+    },
+    "v_static_ratio": {
+      "hard_max": 0.2,
+      "target_range": [
+        0.0,
+        0.15
+      ],
+      "note": "Fraction of seconds with mean motion < 0.004 (004/005 were 0.648/0.750; dy_ref 0.000-0.133, clc form=C Top25 median 0.155)"
+    },
+    "v_change_1s": {
+      "hard_min": 0.05,
+      "target_range": [
+        0.06,
+        0.135
+      ],
+      "note": "1-second frame diff (clc form=C Top25 median 0.093, dy_ref 0.058-0.081)"
+    },
+    "v_active_ratio": {
+      "hard_min": 0.55,
+      "target_range": [
+        0.65,
+        0.85
+      ],
+      "note": "Seconds with 1s diff > 0.03 (004-006 were 0.127-0.453; dy_ref 0.705-0.792)"
+    }
+  },
+  "editing_targets": {
+    "cuts_per_min": {
+      "hard_min": 6.0,
+      "target_range": [
+        8.0,
+        15.0
+      ],
+      "note": "Hard cuts + rapid camera transitions per min (004-006 were 0.0; clc form=C Top25 median 7.96, coin 12.0)"
+    },
+    "first_cut_t": {
+      "hard_max": 4.5,
+      "target_range": [
+        1.5,
+        3.6
+      ],
+      "note": "First visual cut/perspective switch in seconds (clc form=C Top25 median 3.6s, cl9 median 3.0s)"
+    },
+    "cut_on_beat": {
+      "hard_min": 0.3,
+      "target_range": [
+        0.4,
+        0.65
+      ],
+      "note": "Fraction of cuts within +-0.12s of audio onset (clc form=C Top25 median 0.458, XHS median 0.440)"
+    },
+    "duration_sec": {
+      "target_range": [
+        50,
+        95
+      ],
+      "note": "Short-to-mid complete explanation arc (clc form=C Top25 median 87.8s, p25 64.3s; pendulum 53.6s)"
+    }
+  },
+  "audio_targets": {
+    "narration_required": true,
+    "a_db": {
+      "target_range": [
+        -16.0,
+        -12.5
+      ],
+      "lufs_target": -14.0,
+      "lufs_tolerance": 1.0
+    },
+    "a_onset_rate": {
+      "hard_min": 1.7,
+      "target_range": [
+        1.85,
+        2.55
+      ],
+      "note": "Audio onset density per second (clc form=C Top25 median 2.19/s; 006 was 1.14/s)"
+    },
+    "a_centroid": {
+      "hard_min": 1000.0,
+      "target_range": [
+        1200.0,
+        2200.0
+      ],
+      "note": "Spectral brightness in Hz (004-006 were 354-670 Hz; dy_ref 1470-1820 Hz)"
+    },
+    "a_silence": {
+      "hard_max": 0.03
+    }
+  },
+  "voice_prosody_targets": {
+    "rate_chars_per_sec": {
+      "target_range": [
+        3.8,
+        5.0
+      ],
+      "note": "Bilibili narrated animation range (3.82-4.84 chars/s in metrics_bili.jsonl)"
+    },
+    "pause_n_min": {
+      "hard_max": 35.0,
+      "target_range": [
+        18.0,
+        30.0
+      ],
+      "note": "Pauses >=0.15s per min (003 v1 edge-tts was 45.0; Bilibili/XHS median 23.5-23.6)"
+    },
+    "run_mean_sec": {
+      "hard_min": 1.35,
+      "target_range": [
+        1.6,
+        2.4
+      ],
+      "note": "Mean continuous speech segment duration (003 v1 was 0.93s; benchmarks 1.35-3.26s)"
+    },
+    "pause_cv": {
+      "hard_min": 0.7,
+      "target_range": [
+        0.85,
+        1.8
+      ],
+      "note": "Pause duration CV (003 v1 was 0.47; Bilibili median 1.34)"
+    },
+    "f0_std_st": {
+      "hard_min": 4.0,
+      "target_range": [
+        4.5,
+        7.0
+      ],
+      "note": "Pitch std in semitones (Bilibili narrated hits 4.50-6.90 st)"
+    },
+    "speech_ratio": {
+      "target_range": [
+        0.7,
+        0.85
+      ]
+    },
+    "first_15s_chars_animation": {
+      "target_range": [
+        52,
+        72
+      ],
+      "note": "At 3.8-4.8 chars/s with visual pauses (Bilibili full narrated dataset median including fast commentary is 142 chars/15s)"
+    }
+  },
+  "baselines": {
+    "004_v3.2": {
+      "dur": 54.0,
+      "cuts_per_min": 0.0,
+      "v_bright": 0.1159,
+      "v_dark_ratio": 0.8187,
+      "v_fg": 0.1614,
+      "v_edge": 0.0213,
+      "v_motion": 0.005,
+      "v_static_ratio": 0.6481,
+      "v_active_ratio": 0.2642,
+      "a_onset_rate": 1.833,
+      "a_centroid": 537.4,
+      "narration": 0
+    },
+    "005_v1.3": {
+      "dur": 56.0,
+      "cuts_per_min": 0.0,
+      "v_bright": 0.0794,
+      "v_dark_ratio": 0.9327,
+      "v_fg": 0.0665,
+      "v_edge": 0.0193,
+      "v_motion": 0.0031,
+      "v_static_ratio": 0.75,
+      "v_active_ratio": 0.1273,
+      "a_onset_rate": 2.143,
+      "a_centroid": 670.3,
+      "narration": 0
+    },
+    "006_v1.2": {
+      "dur": 53.6,
+      "cuts_per_min": 0.0,
+      "v_bright": 0.1076,
+      "v_dark_ratio": 0.8697,
+      "v_fg": 0.1154,
+      "v_edge": 0.0328,
+      "v_motion": 0.0085,
+      "v_static_ratio": 0.3396,
+      "v_active_ratio": 0.4528,
+      "a_onset_rate": 1.138,
+      "a_centroid": 354.5,
+      "narration": 0
+    },
+    "dy_ref_pendulum": {
+      "dur": 53.64,
+      "cuts_per_min": 3.36,
+      "first_cut_t": 0.2,
+      "cut_on_beat": 0.333,
+      "v_bright": 0.2416,
+      "v_dark_ratio": 0.5046,
+      "v_fg": 0.2595,
+      "v_edge": 0.0484,
+      "v_motion": 0.0235,
+      "v_static_ratio": 0.0566,
+      "v_active_ratio": 0.7925,
+      "a_onset_rate": 1.976,
+      "a_centroid": 1470.8,
+      "narration": 0
+    },
+    "dy_ref_coin": {
+      "dur": 45.0,
+      "cuts_per_min": 12.0,
+      "first_cut_t": 9.8,
+      "cut_on_beat": 0.111,
+      "v_bright": 0.1965,
+      "v_dark_ratio": 0.5892,
+      "v_fg": 0.1858,
+      "v_edge": 0.0392,
+      "v_motion": 0.0225,
+      "v_static_ratio": 0.1333,
+      "v_active_ratio": 0.7045,
+      "a_onset_rate": 2.067,
+      "a_centroid": 1770.5,
+      "narration": 0
+    },
+    "bili_clc_formC_top25_median": {
+      "dur": 87.75,
+      "cuts_per_min": 7.96,
+      "first_cut_t": 3.6,
+      "cut_on_beat": 0.458,
+      "v_bright": 0.6173,
+      "v_dark_ratio": 0.0456,
+      "v_fg": 0.6136,
+      "v_edge": 0.0669,
+      "v_motion": 0.0235,
+      "v_static_ratio": 0.1548,
+      "v_change_1s": 0.0933,
+      "a_onset_rate": 2.195,
+      "narration_pct": 0.778
+    }
+  }
+}

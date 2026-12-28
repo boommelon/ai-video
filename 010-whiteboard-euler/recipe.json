@@ -1,0 +1,185 @@
+{
+  "recipe_version": "v3.0",
+  "episode_id": "010-whiteboard-euler",
+  "topic": "为什么自然常数e和虚数i相遇时旋转半圈刚好停在负一",
+  "generated_at": "2026-12-06T14:29:58",
+  "aspect": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "selected_cluster": {
+    "cluster_id": 16,
+    "auto_label": "一镜到底 / 深灰底色 / 纯白电子板书",
+    "stage_mode": "whiteboard",
+    "router_score": 2.9481,
+    "breakdown": {
+      "perf_score": 0.958,
+      "topic_score": 1.2,
+      "aspect_adj": 0.35,
+      "code_adj": 0.44,
+      "collision_penalty": 0.0,
+      "collision_reasons": []
+    },
+    "rel_stats": {
+      "n": 6,
+      "p10": 1.54,
+      "p50": 1.654,
+      "p90": 1.782
+    },
+    "top_style_tags": [
+      "一镜到底",
+      "深灰底色",
+      "纯白电子板书",
+      "数学拟人讲故事",
+      "极简高留白",
+      "谐音梗升华"
+    ],
+    "exemplars": []
+  },
+  "dimensions": {
+    "narrative": {
+      "hook_mechanism": "拟人化反常识悬念提问（为什么 cos 比 sin 更自私），将枯燥数学公式转化为性格冲突",
+      "narrative_topology": "拟人立论（三点“罪状”控诉 cos 自私 + 英文词源梗）-> 反转共情（还原兄弟同源求导搬家真相）-> 升华收束（李群与欧拉公式诗意联动）",
+      "ending_mode": "用欧拉公式与唐诗意境升华数学浪漫，常规关注引导收尾",
+      "target_duration_sec": 24.0
+    },
+    "voice": {
+      "voice_presence": "全程清晰抒情/讲故事式真人配音（asr_rate_active 3.38 字/秒，SNR 25.25 极纯净）",
+      "target_rate_chars_per_sec": 3.5,
+      "pause_policy": {
+        "mode": "preserve_natural",
+        "min_gap": 0.05,
+        "long_gap_threshold": 0.38,
+        "long_gap_scale": 1.0,
+        "max_gap": 1.25
+      },
+      "tts_speed": 0.96,
+      "instruct_prompt": "You are a helpful assistant. 用温和娓娓道来、启发思考的中文板书讲故事语气讲解，语速适中、重点推演处自然停顿留白<|endofprompt|>"
+    },
+    "audio_design": {
+      "bgm_style": "whiteboard_acoustic",
+      "bpm": 121.1,
+      "bgm_gain_db": -31.0,
+      "duck_depth": 0.78,
+      "sfx_paradigm": "chalk_pen",
+      "audio_dramaturgy": "全程温和平缓，在反转与诗词升华处靠语调抑扬顿挫推进情绪",
+      "ace_step_caption": "minimal warm felt piano and soft acoustic harmonics, curious intellectual storytelling, calm intimate room, 121 bpm, no drums, no vocals"
+    },
+    "direction": {
+      "camera_grammar": "极简固定白板平板录屏（0.26 cuts/min，近乎一镜到底），靠翻页与插图贴片推进",
+      "motion_driver": "Apple Pencil 实时红/蓝/绿三色手写推演轨迹与荧光笔圈画",
+      "transition_logic": "白板清屏重画或局部插入卡通漫画/词典图片卡片",
+      "target_cuts_per_min": 0.228,
+      "transition_sec": 0.0
+    },
+    "visual_stage": {
+      "stage_mode": "whiteboard",
+      "backdrop_mode": "whiteboard",
+      "hud_mode": "none",
+      "render_dimension": "2D 纯白电子白板手写板书 + 静态漫画/词典贴图",
+      "color_palette": {
+        "bg": "#FFFFFF",
+        "fg": "#111827",
+        "accent": "#DC2626",
+        "secondary": "#2563EB",
+        "highlight": "#FEF08A"
+      }
+    },
+    "typography_cover": {
+      "typography_style": "黑体居中大字标题 + 自然流畅的红色手写数学符号与英文",
+      "subtitle_mode": "minimal_ink",
+      "highlight_craft": "用红圈、下划线、蓝框和绿色荧光笔实时框选对应项，引导视线跟随公式变形",
+      "safe_zone_policy": "full_frame_clean"
+    },
+    "engineering": {
+      "code_harness_recipe": "极简平板手写录屏流：iPad 笔记软件手写推演录屏 + 局部贴图 + 纯净人声配音",
+      "asset_dependency": 1,
+      "reusable_primitives": [
+        "纯白极简电子板书流",
+        "红蓝绿三色手写标注逻辑",
+        "数学拟人化故事脚本结构"
+      ]
+    }
+  },
+  "bucket_targets": {
+    "v_bright": {
+      "n": 6,
+      "p10": 0.248,
+      "p50": 0.934,
+      "p90": 0.958
+    },
+    "v_dark_ratio": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 0.006,
+      "p90": 0.377
+    },
+    "negative_space_ratio": {
+      "n": 6,
+      "p10": 0.717,
+      "p50": 0.77,
+      "p90": 0.82
+    },
+    "cuts_per_min": {
+      "n": 6,
+      "p10": 0.1,
+      "p50": 0.228,
+      "p90": 0.715
+    },
+    "shot_pace_slope": {
+      "n": 6,
+      "p10": -5.68,
+      "p50": -2.345,
+      "p90": 2.975
+    },
+    "v_motion": {
+      "n": 6,
+      "p10": 0.001,
+      "p50": 0.002,
+      "p90": 0.004
+    },
+    "v_static_ratio": {
+      "n": 6,
+      "p10": 0.78,
+      "p50": 0.892,
+      "p90": 0.937
+    },
+    "a_bpm": {
+      "n": 6,
+      "p10": 91.15,
+      "p50": 121.1,
+      "p90": 150.2
+    },
+    "a_voice_snr_proxy": {
+      "n": 6,
+      "p10": 17.916,
+      "p50": 20.929,
+      "p90": 23.907
+    },
+    "audio_drop_count": {
+      "n": 6,
+      "p10": 62.5,
+      "p50": 83.5,
+      "p90": 106.0
+    },
+    "asr_rate_active": {
+      "n": 6,
+      "p10": 2.014,
+      "p50": 3.501,
+      "p90": 4.861
+    },
+    "pause_gt_0_5s_ratio": {
+      "n": 6,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 0.005
+    },
+    "vertical_ratio": 0.0,
+    "audio_drop_per_min": {
+      "n": 6,
+      "p10": 22.223,
+      "p50": 27.833,
+      "p90": 35.333
+    }
+  }
+}

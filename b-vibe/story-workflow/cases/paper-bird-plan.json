@@ -1,0 +1,60 @@
+{
+  "line": "B",
+  "audience": "第一次刷到的视频观众",
+  "blind_test": [],
+  "id": "paper-bird-plan",
+  "evidence_kind": "design only; NOT rendered or viewed",
+  "theme": "攥得越紧，越让对方失去动作的空间；松手把选择还给对方",
+  "opening_question": "纸鸟要飞，手为什么抓得更紧？",
+  "beats": [
+    {
+      "role": "hook",
+      "start_s": 0,
+      "end_s": 2,
+      "who": "手与纸鸟",
+      "action": "纸鸟在掌心起翅，拇指先拢过来",
+      "visible_result": "纸鸟前探被挡住",
+      "continuity": "俯侧同一机位，鸟翼一条白折线"
+    },
+    {
+      "role": "cause",
+      "start_s": 2,
+      "end_s": 5,
+      "who": "同一只手",
+      "action": "拇指按在白折线附近",
+      "visible_result": "接触点先凹，再留下折痕，翼幅变小",
+      "continuity": "不换机位；手指和折痕同框"
+    },
+    {
+      "role": "payoff",
+      "start_s": 5,
+      "end_s": 8,
+      "who": "手和同一只鸟",
+      "action": "手先打开并静止，鸟停半拍再主动起飞",
+      "visible_result": "动作由鸟发起，不是手把它抛走",
+      "continuity": "离开画面前仍见白折线和折痕"
+    }
+  ],
+  "desk_review": {
+    "opening_legible": {
+      "yes": true,
+      "evidence": "设计：前两秒同框展示手、鸟、受阻。"
+    },
+    "cause_in_frame": {
+      "yes": true,
+      "evidence": "设计：接触点折痕是施力证据。"
+    },
+    "action_before_payoff": {
+      "yes": true,
+      "evidence": "设计：手指先到，翅膀再瘪。"
+    },
+    "same_subject_across_cut": {
+      "yes": true,
+      "evidence": "设计：固定机位及白折线锚点。"
+    },
+    "ending_choice_visible": {
+      "yes": true,
+      "evidence": "设计：手摊平先停，鸟再起飞。"
+    }
+  }
+}

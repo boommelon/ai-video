@@ -1,0 +1,42 @@
+{
+  "recommend": "paper-bird-plan",
+  "why": "手和鸟同框，看得清由谁施力，测试成本低",
+  "cards": [
+    {
+      "id": "paper-bird-plan",
+      "title": "纸鸟为什么不飞了？",
+      "theme": "攥得越紧，越让对方失去动作的空间；松手把选择还给对方",
+      "opening": "掌心纸鸟试着起翅",
+      "cause": "指尖压过折线，翅膀从探出变成瘪下",
+      "payoff": "手先停，鸟稍后发起飞行",
+      "mechanism": "接触点形变和主动性反转",
+      "kind": "fiction",
+      "claims": [],
+      "risk": "手挡住折痕会读成鸟自己缩起来"
+    },
+    {
+      "id": "last-window",
+      "title": "有一扇窗，还亮着",
+      "theme": "陪伴有时候是留下光，不是一直守着对方",
+      "opening": "街上只剩一扇窗亮着",
+      "cause": "灯灭一格，另一个位置亮一格",
+      "payoff": "最终远处有了自己的灯",
+      "mechanism": "重复构图中的光点接力",
+      "kind": "fiction",
+      "claims": [],
+      "risk": "如果没有空间锚点，观众看不出是哪扇窗"
+    },
+    {
+      "id": "misplaced-echo",
+      "title": "回应不是回声",
+      "theme": "拼命等回音时，可能听到的只剩自己的声音",
+      "opening": "两个纸杯隔着线，一边说话、另一边没有动",
+      "cause": "线松掉后返回的振动来自本侧",
+      "payoff": "放下纸杯后才看见对方已放下",
+      "mechanism": "剖面揭晓声音从何而来",
+      "kind": "fiction",
+      "claims": [],
+      "risk": "需明确是隐喻，不把纸杯的演法说成实际声学事实"
+    }
+  ]
+}

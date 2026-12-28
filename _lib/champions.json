@@ -1,0 +1,84 @@
+{
+  "schema_version": "2.2",
+  "updated_at": "2026-12-18T19:00:00+08:00",
+  "mode": "V5_2_THREE_LAYER_FUNNEL_MULTISHOT",
+  "single_source_of_truth_sop": "MASTER_DIRECTOR_SOP.md",
+  "archived_legacy_sops": "archive_sops/",
+  "principle": "Three-Layer Funnel (V5.2): (1) Lock ONLY physical & craft floor gates + hard renderer assertions (rate>=0.92x, no rewind/loop>0.4s, no abstract screensaver, audio-cut-to-picture); (2) Force 3 cross-species brainstorms at Gate 1 + shotlist.json (2-4s multi-shot contrast) & Audio Anatomy pre-flight; (3) Six equal-footing Toolbox weapons including Knife #6 AI Multi-Shot Video Agent pipeline.",
+  "layer1_physical_floor_gates": {
+    "first_frame_not_blank": true,
+    "lufs_range": [-15.5, -12.5],
+    "true_peak_max_dbtp": -1.0,
+    "monotonic_video_timeline_no_stutter_rewind": true,
+    "min_playback_rate": 0.92,
+    "max_rewind_or_loop_s": 0.40,
+    "max_intentional_impact_freeze_s": 0.40,
+    "audio_cut_to_picture_enforced": true,
+    "anti_abstract_screensaver_guard": true,
+    "zero_three_layer_text_redundancy": true,
+    "zero_text_overlap_or_face_occlusion": true,
+    "multimodal_ear_listen_and_eye_grid_verified": true,
+    "heavy_render_offloaded_to_render_host": true,
+    "faststart_mobile_preview_under_3mb": true,
+    "timeline_guard_module": "_lib/timeline_guard.py",
+    "visual_ecg_module": "_lib/visual_ecg.py"
+  },
+  "layer2_director_ceiling_protocol": {
+    "audience_hook_and_silent_test_first": true,
+    "ruthless_script_trim_allowed": true,
+    "gate1_mandatory_3_cross_species_concepts": true,
+    "preflight_shotlist_json_2_to_4s_contrast": true,
+    "shotlist_gate_module": "_lib/shotlist_gate.py",
+    "preflight_audio_anatomy_bench": true,
+    "audio_anatomy_module": "_lib/audio_anatomy.py",
+    "master_vs_ad_creative_decoupled": true,
+    "gate2_keyframe_grid_plus_audio_sample_audition": true,
+    "sound_clock_first_before_frames": true
+  },
+  "deprecated_shackles": [
+    "AGENTS.md hardcoded '70% Bento code animation + 30% screen recording'",
+    "Mandatory inheritance of 017_vox_v4_6 dark/paper layout",
+    "Auto-veto of novel cross-genre visual styles (<10% sample usage rule)",
+    "Global low-saturation cap (v_sat <= 0.25) and 24-prop metaphor_whitelist as default gate",
+    "Global slow cut-rate cap (cuts_per_min <= 10)",
+    "Self-congratulatory internal harsh-critic 9.20/10 score loop",
+    "10+ overlapping legacy SOP markdowns at project root",
+    "Pure-code single-shot black-background abstract particle screensavers with generic quotes",
+    "Slow-motion stretching (<0.92x) or ping-pong rewind loops (>0.4s) to pad runtime",
+    "Shell-mode ACE-Step 1.5 (thinking=False without 5Hz-LM-1.7B and missing shift=3.0)"
+  ],
+  "layer3_equal_toolbox_menu": {
+    "1_pop_vector_character_animation": {
+      "stack": "Python + skia-python -> raw BGRA pipe -> FFmpeg",
+      "ref": "reference/Pulse28/",
+      "best_for": "punchy 25-35s explainers, abstract mechanisms, character + geometric prop metaphors, dual 16:9 & 9:16 output"
+    },
+    "2_live_action_x_skia_mixed_media_hud": {
+      "stack": "OpenCV monotonic video + TimelineGuard + skia-python BGRA alpha HUD overlay",
+      "ref": "reference/MixedMedia_RapKO/, reference/MixedMedia_PetCamShatter/",
+      "best_for": "viral Reels/TikToks, multi-slot face-swap ad remixes, comic freeze-frames, OS hijack intros"
+    },
+    "3_real_screen_and_editorial_rig": {
+      "stack": "Remotion (_lib/src/ScreenSpotlightRig.tsx, CodeDiffStage.tsx, AntiBoxPrimitives.tsx) + optional style card profiles/vox_cxy.json",
+      "ref": "v45-editorial-proof/",
+      "best_for": "authentic software/terminal demos, code diffs, dual-machine deployment proof, primary-source document verification"
+    },
+    "4_three_shader_physics_and_emotion_vibe": {
+      "stack": "@remotion/three / WebGL GLSL Shader / CUDA physics simulation (concrete subject & narrative escalation required)",
+      "ref": "b-vibe/",
+      "best_for": "concrete physical rhythm, readable rule escalation, high-contrast 3D visual spectacle (NO abstract screensavers)"
+    },
+    "5_dual_machine_real_voice_and_music_foundry": {
+      "voiceover": "CosyVoice3 add_zero_shot_spk paragraph lock + SM7B master (017-vox-v4/synth_v42_route_a.py)",
+      "music_and_rap_vocals": "render-host ACE-Step 1.5 FULL default: acestep-v15-turbo + acestep-5Hz-lm-1.7B (thinking=True, use_cot_caption=True, shift=3.0, duration=30s full arrangement then cut to picture, flac transfer, explicit vocal_language/bpm/keyscale) via E:\\tools\\music\\ace_pro_full.py & _lib/ace_step_pro.py",
+      "reference_audio_bank": "reference/audio_bank/catalog.json",
+      "audio_anatomy_bench": "_lib/audio_anatomy.py",
+      "foley_sfx": "Real recorded samples (../video-ops/bakeoff/sfx/) + pre-action whoosh (-0.68d lead)"
+    },
+    "6_ai_multishot_video_agent_pipeline": {
+      "stack": "shotlist.json (_lib/shotlist_gate.py, 2-4s contrast shots) -> unified reference keyframe anchoring -> per-shot video model generation (Wan 3.0 / HappyWan Prime / Seedance 2.0-2.5 / Kling 3.0 Pro / MiniMax H3 / Veo 3.1 / Clico Studio) -> local render-host FFmpeg beat-locked assembly + _lib/timeline_guard.py + _lib/audio_anatomy.py",
+      "ref": "reference/MultiShot_VideoAgent/",
+      "best_for": "multi-shot live-action/cinematic spectacles, genuine scene-contrast hooks, pet/character narrative comedy, face-swap master templates decoupled from ad overlays"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "b004-comic-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "bundle": "remotion bundle src/index.ts --out-dir dist"
+  }
+}
