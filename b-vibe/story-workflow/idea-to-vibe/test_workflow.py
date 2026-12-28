@@ -6,9 +6,20 @@ from tempfile import TemporaryDirectory
 import workflow as w
 base=Path(__file__).resolve().parent
 def runcli(r,*args,ok=True):
-    result=subprocess.run([sys.executable,str(base/"workflow.py"),str(r),*args],capture_output=True,text=True,encoding="utf-8",timeout=470)
+    result=subprocess.run([sys.executable,str(base/"workflow.py"),str(r),*args],capture_output=True,text=True,encoding="utf-8",timeout=1800 if args[0] == "render" else 60)
     assert (result.returncode==0) is ok,(args,result.returncode,result.stderr)
     return json.loads(result.stdout) if ok else result.stderr
+
+
+class ProgressTests(unittest.TestCase):
+    def test_render_budget_renews_only_when_output_grows(self):
+        # Drive a real subprocess and allow plenty of headroom at startup.
+        binary = Path(sys.executable)
+        with TemporaryDirectory() as tmp, patch.object(w, "remotion_tool", return_value=binary):
+            cmd = [binary, "-u", "-c", "import time; print('start'); time.sleep(0.7); print('done')"]
+            self.assertIn("done", w.command(cmd, tmp, timeout=0.5))
+            with self.assertRaisesRegex(ValueError, "没有进展"):
+                w.command([binary, "-c", "import time; time.sleep(10)"], tmp, timeout=0.2)
 
 
 class ResumeTests(unittest.TestCase):
@@ -43,7 +54,8 @@ class ResumeTests(unittest.TestCase):
             # Bytes stand in for video, even when different revisions render identically.
             frames = {"opening":60, "pressure":90, "release":90, "draft":240}
             return json.dumps({"streams":[{"codec_type":"video", "codec_name":"h264", "width":540,
-                "height":960, "r_frame_rate":"30/1", "nb_read_frames":frames[args[-1].read_text()]}]})
+                "height":960, "r_frame_rate":"30/1", "time_base":"1/90000"}],
+                "frames":[{"best_effort_timestamp":i*3000} for i in range(frames[args[-1].read_text()])]})
         if args[0] == w.remotion_tool():
             name, out = args[2].stem, args[4]
         else:
@@ -56,6 +68,16 @@ class ResumeTests(unittest.TestCase):
         out.write_text(name)
         if name == self.interrupt:
             raise ValueError("interrupted")
+
+    def test_same_length_preview_with_one_irregular_timestamp(self):
+        def altered(args, cwd):
+            result = json.loads(self.command(args, cwd))
+            result["frames"][24]["best_effort_timestamp"] += 1500
+            return json.dumps(result)
+        fixture = self.run_dir/"clock.mp4"
+        fixture.write_text("opening")
+        with patch.object(w, "command", altered), self.assertRaisesRegex(ValueError, "F24"):
+            w.probe(self.run_dir, fixture)
 
     def test_missing_tool_and_explicit_paths(self):
         self.assertTrue(w.probe_tools())
@@ -160,10 +182,19 @@ class ResumeTests(unittest.TestCase):
 
 def main():
     import argparse
-    p=argparse.ArgumentParser();p.add_argument("--keep",type=Path);p.add_argument("--full",action="store_true");a=p.parse_args()
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(ResumeTests)
+    p = argparse.ArgumentParser()
+    directory = p.add_mutually_exclusive_group()
+    directory.add_argument("--keep", type=Path)
+    directory.add_argument("--resume-fixture", type=Path, help="continue the initial render of a kept paper-bird test")
+    p.add_argument("--full", action="store_true")
+    a = p.parse_args()
+    if a.resume_fixture and (not a.full or not __debug__):
+        p.error("--resume-fixture requires --full and assertions enabled")
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         raise SystemExit(1)
+    if a.resume_fixture:
+        return exercise_render(a.resume_fixture.resolve(), base/"fixtures")
     with TemporaryDirectory() as tmp:
         run=a.keep.resolve() if a.keep else Path(tmp)/"trial"
         fix=base/"fixtures"
@@ -191,21 +222,34 @@ def main():
             return
         (run/"src").mkdir()
         for name in ["opening","pressure","release"]:shutil.copyfile(fix/(name+".tsx"),run/"src"/(name+".tsx"))
-        first=runcli(run,"render")
-        assert first["frames"]==240 and first["changed"]==["opening","pressure","release"]
-        assert runcli(run,"next")["stage"]=="REVIEW"
-        assert "工程夹具" in runcli(run,"review","pass","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","TEST - not actual approval",ok=False)
-        f=runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","工程回归：压痕对比不明，只动压力镜","--shot","pressure")
-        assert f["stage"]=="REPAIR_SHOT"
-        assert runcli(run,"revise","pressure",str(fix/"repair.json"),"--reason","工程回归：让接触点更清晰")["revision"]==2
-        assert runcli(run,"next")["stage"]=="RENDER_REVISED_SHOT"
-        shutil.copyfile(fix/"pressure-v2.tsx",run/"src"/"pressure.tsx")
-        second=runcli(run,"render","--shot","pressure")
-        assert second["frames"]==240 and second["changed"]==["pressure"]
-        assert first["shots"]["opening"]==second["shots"]["opening"]
-        assert first["shots"]["release"]==second["shots"]["release"]
-        assert first["sha256"]!=second["sha256"]
-        assert "当前播放文件" in runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","stale","--shot","pressure",ok=False)
-        assert runcli(run,"next")["stage"]=="REVIEW"
-        print(json.dumps({"engineering_fixture":True,"preview_seconds":8,"frames":240,"first":first["file"],"revised":second["file"],"rerendered":second["changed"],"unchanged_verified":["opening","release"],"old_review_invalidated":True,"visual_authorization":"none"},ensure_ascii=False,indent=2))
+        exercise_render(run, fix)
+
+
+def exercise_render(run, fix):
+    selected = w.read(run/"selected.json")
+    assert selected["by"] == "engineering-fixture" and selected["card"]["id"] == "paper-bird-plan"
+    assert not (run/"preview.json").exists() and not (run/"review.json").exists()
+    for name in ("opening.tsx", "pressure.tsx", "release.tsx"):
+        assert (run/"src"/name).read_bytes() == (fix/name).read_bytes()
+    pending = runcli(run,"next")["render_shots"]
+    first=runcli(run,"render")
+    assert first["rendered"] == pending
+    assert first["frames"]==240 and first["changed"]==["opening","pressure","release"]
+    assert runcli(run,"next")["stage"]=="REVIEW"
+    assert "工程夹具" in runcli(run,"review","pass","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","TEST - not actual approval",ok=False)
+    f=runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","工程回归：压痕对比不明，只动压力镜","--shot","pressure")
+    assert f["stage"]=="REPAIR_SHOT"
+    assert runcli(run,"revise","pressure",str(fix/"repair.json"),"--reason","工程回归：让接触点更清晰")["revision"]==2
+    assert runcli(run,"next")["stage"]=="RENDER_REVISED_SHOT"
+    shutil.copyfile(fix/"pressure-v2.tsx",run/"src"/"pressure.tsx")
+    second=runcli(run,"render","--shot","pressure")
+    assert second["frames"]==240 and second["changed"]==["pressure"]
+    assert first["shots"]["opening"]==second["shots"]["opening"]
+    assert first["shots"]["release"]==second["shots"]["release"]
+    assert first["sha256"]!=second["sha256"]
+    assert "当前播放文件" in runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","stale","--shot","pressure",ok=False)
+    assert runcli(run,"next")["stage"]=="REVIEW"
+    print(json.dumps({"engineering_fixture":True,"first_rendered":pending,"preview_seconds":8,"frames":240,"first":first["file"],"revised":second["file"],"rerendered":second["changed"],"unchanged_verified":["opening","release"],"old_review_invalidated":True,"visual_authorization":"none"},ensure_ascii=False,indent=2))
+
+
 if __name__=="__main__":main()

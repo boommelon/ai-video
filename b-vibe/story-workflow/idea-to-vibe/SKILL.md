@@ -40,9 +40,9 @@ python workflow.py "runs/共伞 试跑" next
 | `rendered`、`changed` | 前者列出本次实际渲染的镜头，后者与上次成功合片的记录比较。若改过 `notice` 后在合片阶段中断，续跑成功时 `rendered` 为空，`changed` 仍含 `notice`。 |
 | `REVIEW` 中的 `file`、`sha256` | 用当前文件审片，把真实反馈和这个哈希交给 `review`。进入完整制作前，Studio 的 `promote` 会再次核对文件和批准记录。 |
 
-每镜通过格式和帧数检查后写入 `shots/<shot_id>.json`。合片和输入复核通过后才更新 `preview.json`。原预览保留在 `renders/`，改稿和历次审片记录保存在 `history/`，TSX 源码请单独做版本管理。对照旧版时按需找回源码，再运行 `next`。不要把旧批准手工复制到新版。选题、分镜或源码改变后，即使合片字节相同，仍须重新审片。
+Remotion 运行时每 220 秒检查一次日志。仍有输出就继续，整个检查周期都没有新输出则停在当前镜。每镜通过格式、逐帧显示时间和帧数检查后写入 `shots/<shot_id>.json`。合片和输入复核通过后才更新 `preview.json`。原预览保留在 `renders/`，改稿和历次审片记录保存在 `history/`，TSX 源码请单独做版本管理。对照旧版时按需找回源码，再运行 `next`。不要把旧批准手工复制到新版。选题、分镜或源码改变后，即使合片字节相同，仍须重新审片。
 
-旧版工程第一次升级时运行 `next`，再用 `render` 复用能核实的旧镜头、补渲缺失部分并重建合片记录。请所有者看过当前版本后再记录 `review`。只有元数据的备份须先恢复文件。离线测试模拟媒体子进程，完整渲染回归另用 `python test_workflow.py --full`。
+旧版工程第一次升级时运行 `next`，再用 `render` 复用能核实的旧镜头、补渲缺失部分并重建合片记录。请所有者看过当前版本后再记录 `review`。只有元数据的备份须先恢复文件。离线测试模拟媒体子进程，完整渲染回归另用 `python test_workflow.py --full`。在资源紧张的机器上可用 `python test_workflow.py --full --keep trial` 保留测试目录。初版合片前中断时，运行 `python test_workflow.py --full --resume-fixture trial` 复用已核对的样例镜头。实际项目续做仍用 `workflow.py` 的 `render`。
 
 ## 表演型题材：先用素材粗剪验证
 

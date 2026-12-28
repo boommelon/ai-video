@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Project-local B-line state machine. Research and authoring are executed by the hosting agent."""
 import argparse, json, math, os, platform, shutil, subprocess, sys, tempfile
+from fractions import Fraction
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -163,16 +164,53 @@ def revise(run, shot, patch, reason):
     save(run/"history"/f"change-r{previous+1}.json",{"shot":shot,"reason":reason,"changed":list(patch)})
     return {"stage":"RENDER_REVISED_SHOT","shot":shot,"revision":previous+1,"next":"只编辑该镜源码并用 render --shot 渲染。"}
 def command(args, cwd, timeout=220):
-    cp=subprocess.run([str(a) for a in args],cwd=cwd,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
-    if cp.returncode: raise ValueError(cp.stdout[-3500:])
-    return cp.stdout
-def probe(run,p):
-    j=json.loads(command([media_tool("ffprobe"),"-v","error","-count_frames","-show_streams","-of","json",p],run))
-    st=j.get("streams",[])
+    # Keep the last progress message available on failure. The render budget is
+    # an idle interval per shot, not a deadline for an entire multi-shot job.
+    with tempfile.TemporaryFile() as log, subprocess.Popen(
+        [str(a) for a in args], cwd=cwd, stdout=log, stderr=subprocess.STDOUT
+    ) as process:
+        size = 0
+        try:
+            while True:
+                try:
+                    process.wait(timeout=timeout)
+                    break
+                except subprocess.TimeoutExpired:
+                    current = os.fstat(log.fileno()).st_size
+                    if current == size or args[0] != remotion_tool():
+                        raise
+                    size = current
+        except BaseException as exc:
+            process.kill()
+            process.wait()
+            if isinstance(exc, subprocess.TimeoutExpired):
+                log.seek(max(0, size - 400))
+                tail = log.read().decode(errors="replace").strip()
+                raise ValueError(f"{args[0]} 超过 {timeout}s 没有进展。用 next 查看断点，再用 render 续做。{tail}") from exc
+            raise
+        log.seek(0)
+        output = log.read().decode(errors="replace")
+        if process.returncode:
+            raise ValueError(output[-3500:])
+        return output
+
+
+def probe(run, p):
+    j = json.loads(command([media_tool("ffprobe"), "-v", "error", "-show_streams",
+                            "-show_entries", "frame=best_effort_timestamp", "-of", "json", p], run))
+    st = j.get("streams", [])
     require(len(st)==1 and st[0].get("codec_type")=="video" and st[0].get("codec_name")=="h264","粗片必须是单路 H.264 无声视频")
-    v=st[0]
+    v = st[0]
     require((v.get("width"),v.get("height"),v.get("r_frame_rate"))==(540,960,"30/1"),"粗片格式必须为 540x960、30fps")
-    return int(v["nb_read_frames"])
+    num, den = map(int, v["time_base"].split("/"))
+    require(num > 0 and den > 0, "粗片时间基无效")
+    frames = j["frames"]
+    for index, frame in enumerate(frames):
+        timestamp = frame.get("best_effort_timestamp")
+        require(type(timestamp) is int and
+                abs(timestamp * Fraction(num, den) - Fraction(index, 30)) <= Fraction(1, 10000),
+                f"{p.name} F{index} 显示时间不符合 30fps，请复核漏帧或变帧率")
+    return len(frames)
 
 
 def render_shot(run, shot):
@@ -180,7 +218,7 @@ def render_shot(run, shot):
     with tempfile.TemporaryDirectory(dir=run/"shots", prefix=".render-") as tmp:
         fresh = Path(tmp)/"shot.mp4"
         cmd = [remotion_tool(), "render", entry, "Draft", fresh, "--codec=h264",
-               "--muted", "--gl=swangle", "--log=error"]
+               "--muted", "--gl=swangle", "--log=info"]
         if os.getenv("CHROME_PATH"):
             cmd.append("--browser-executable=" + os.environ["CHROME_PATH"])
         command(cmd, run)
