@@ -47,6 +47,7 @@ def main() -> int:
         [py, "_lib/test_action_select.py", "Selection"],
         [py, "experiments/wukong-02/src/test_frame_cache.py"],
         [py, "b-vibe/story-workflow/test_story_gate.py"],
+        [py, "tools/check_staging.py"],
         [py, "b-vibe/story-workflow/idea-to-vibe/test_workflow.py"],
         [node, "_lib/test_contact_track.js"],
         [node, "b-vibe/b008-learn/verify_clock.js"],

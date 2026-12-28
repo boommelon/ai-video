@@ -4,6 +4,10 @@
 
 **[开发任务与提 PR 说明](CONTRIBUTING.md)** · [Fork 到自己的账号](https://github.com/boommelon/ai-video/fork) · [查看已有 PR](https://github.com/boommelon/ai-video/pulls)
 
+[动作与镜头工作台](docs/STAGING.md) · [同类作品与作者拆解](docs/staging/CREATORS.md) · [真人动作时序实测](docs/staging/TIMING.md) · [AI 回片对照](docs/STAGE_DETECT.md)
+
+[动作研究台、九张分析表与实操手册](docs/staging/research/README.md) · [跨平台案例](docs/staging/CrossPlatform.md) · [选工具和写提示词](docs/staging/ToolChoices.md) · [返工复盘](docs/staging/RehearsalLessons.md)
+
 ## 跑通第一组检查
 
 准备 Python 3.11 或以上版本和 Node.js 22 或以上版本。在终端执行以下命令。Windows 也可以用 `py -3` 启动 Python。
