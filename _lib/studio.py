@@ -14,6 +14,11 @@ Subcommands:
   render    Render Remotion master MP4 (or stills) + generate 8-frame QA contact sheet
   audit     Run profile-aware audit_v3.py safety gate (with first-frame blank check)
   cover     Generate aspect-matched Bilibili / Xiaohongshu covers via headless Chromium
+  direct    Prepare two prompt strategies and optional visual references
+  stage     Plan and inspect motion, cuts and contact sound
+  take-study Audit evidence from paired generations
+  pose-read Extract joint coordinates locally from a clip
+  pose-diff Compare a returned pose track with the rehearsal
   run       Run audio -> render -> audit -> cover sequentially (skipping cached stages)
 """
 from __future__ import annotations
@@ -1289,6 +1294,9 @@ def main() -> None:
     p_cov = sub.add_parser("cover")
     p_cov.add_argument("--force", action="store_true")
 
+    import stage_cli
+    stage_cli.register(sub)
+
     p_run = sub.add_parser("run")
     p_run.add_argument("--with-tts", action="store_true")
     p_run.add_argument("--strict", action="store_true")
@@ -1330,6 +1338,13 @@ def main() -> None:
         res = cmd_audit(proj, strict=args.strict, skip_asr=not args.with_asr, preview=args.preview)
     elif args.cmd == "cover":
         res = cmd_cover(proj, force=args.force)
+    elif args.cmd in ("direct", "stage", "pose-diff", "pose-read", "take-study"):
+        try:
+            res = stage_cli.command(proj, args)
+        except (ImportError, KeyError, TypeError, AttributeError, OSError, RuntimeError, ValueError) as exc:
+            report = getattr(exc, "report", {})
+            detail = report.get("rejected", [])[-3:]
+            ap.error(f"{exc} {detail}" if detail else str(exc))
     elif args.cmd == "run":
         _require_render_host()
         steps = []
@@ -1343,7 +1358,9 @@ def main() -> None:
     else:
         raise ValueError(args.cmd)
 
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    # Escaped JSON also round-trips through narrow Windows and redirected consoles.
+    ascii_only = (sys.stdout.encoding or "").lower().replace("-", "") != "utf8"
+    print(json.dumps(res, ensure_ascii=ascii_only, indent=2))
 
 
 if __name__ == "__main__":
