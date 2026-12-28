@@ -351,11 +351,15 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
 
 
 def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, audio=None,
-            tolerance_ms=40, reference=None):
+            tolerance_ms=40, reference=None, inputs=None, stereo_listen=False):
     base = 'out/'+key
     master, pre = base+'_master.mp4', base+'.mp4'
     listen, report = Path(base+'.mp3'), Path(base+'_audit.json')
     extras = [Path(base+'_sheet.jpg'), listen, report]
+    if inputs is not None:
+        receipt = Path(base+'_inputs.json')
+        before = inputs()
+        extras.append(receipt)
     if 0 <= round(cover*fps) < n:
         extras.insert(0, Path(base+'.jpg'))  # B009 uses a separately painted cover.
     with _stage_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
@@ -364,8 +368,15 @@ def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, 
                      extras=extras) as (rows, staged):
         movie = staged[Path(pre)]
         rows[pre]['longest_repeat_frames'] = stills(str(movie.with_suffix('')), n, fps, marks, cover)
-        run('-i', movie, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', staged[listen])
+        if stereo_listen:
+            run('-i', staged[Path(master)], '-vn', '-ar', SR, '-ac', 2, '-b:a', '224k', staged[listen])
+        else:
+            run('-i', movie, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', staged[listen])
         staged[report].write_text(json.dumps(rows, indent=2))
+        if inputs is not None:
+            require(before == inputs(), 'render inputs changed during delivery')
+            meta = dict(before, audit=fingerprint(staged[report]), listen=fingerprint(staged[listen]))
+            staged[receipt].write_text(json.dumps(meta), encoding='utf-8')
         return rows
 
 

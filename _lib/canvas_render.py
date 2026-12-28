@@ -113,6 +113,7 @@ class Batch:
     reference: Callable = lambda i: None
     frame_format: str = 'jpeg'
     validate_picture: Callable = None
+    stereo_listen: bool = False
 
     def __post_init__(self):
         require(all(len(x) == len(self.ids) for x in (self.names, self.counts, self.covers)),
@@ -152,20 +153,24 @@ class Batch:
         events = self.checkpoint(i, raw)
         require((n, fps) == (self.counts[i], self.fps), 'picture clock mismatch')
         require(_seal(events) == _seal(self.events(page, i)), 'scene events changed')
-        inputs = self._inputs(i)
-        rows = deliver(key, n, fps, marks, self.covers[i], events, size=self.size,
-                       budget=self.budget, audio=self.audio(i), tolerance_ms=self.tolerance_ms,
-                       reference=self.reference(i))
 
-        require(inputs == self._inputs(i), 'render inputs changed during delivery')
-        inputs['audit'] = fingerprint(Path('out')/(key+'_audit.json'))
-        Path('out', key+'_inputs.json').write_text(json.dumps(inputs), encoding='utf-8')
-        return rows
+        def inputs():
+            data = self._inputs(i)
+            require(_seal(self.checkpoint(i, raw)) == _seal(events), 'scene events changed')
+            return data
+
+        return deliver(key, n, fps, marks, self.covers[i], events, size=self.size,
+                       budget=self.budget, audio=self.audio(i), tolerance_ms=self.tolerance_ms,
+                       reference=self.reference(i), inputs=inputs, stereo_listen=self.stereo_listen)
 
     def _inputs(self, i):
         key = self.names[i]
-        return {'picture': fingerprint(Path(key+'_raw.picture.json')),
-                    'audio': fingerprint(Path(self.audio(i) or key+'.wav'))}
+        values = {'picture': fingerprint(Path(key+'_raw.picture.json')),
+                  'audio': fingerprint(Path(self.audio(i) or key+'.wav')),
+                  'stereo_listen': self.stereo_listen}
+        if self.reference(i) is not None:
+            values['reference'] = fingerprint(Path(self.reference(i)))
+        return values
 
     def _recipe(self, i, script):
         return {'source': sha256(script.encode()).hexdigest(), 'clip': self.ids[i], 'index': i,
@@ -241,6 +246,9 @@ class Batch:
                 if complete:
                     inputs = self._inputs(i)
                     inputs['audit'] = fingerprint(Path('out')/(key+'_audit.json'))
+                    listen = Path('out', key+'.mp3')
+                    require(listen.is_file(), 'missing listening copy; explicitly rebuild')
+                    inputs['listen'] = fingerprint(listen)
                     meta = Path('out', key+'_inputs.json')
                     require(meta.is_file() and json.loads(meta.read_text(encoding='utf-8')) == inputs,
                             'delivery inputs changed; explicitly rebuild the mix or picture')

@@ -76,7 +76,9 @@ class Checkpoints(unittest.TestCase):
         self.batch.source = lambda: "picture A"
         mix = Path("learn.wav")
         mix.write_bytes(b"first")
-        inputs = dict(self.batch._inputs(0), audit=fingerprint(audit))
+        listen = Path("out/learn.mp3")
+        listen.write_bytes(b"listen")
+        inputs = dict(self.batch._inputs(0), audit=fingerprint(audit), listen=fingerprint(listen))
         Path("out/learn_inputs.json").write_text(json.dumps(inputs))
         with patch.object(self.batch, "recheck") as recheck:
             self.batch.resume(["K"])
@@ -85,6 +87,58 @@ class Checkpoints(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inputs changed"):
                 self.batch.resume(["K"])
         movie.assert_called_once()
+
+    def test_finish_cannot_publish_changed_inputs_or_incomplete_receipt(self):
+        import canvas_delivery as delivery
+
+        Path("out").mkdir()
+        audio = Path("learn.wav")
+        receipt = Path("out/learn_inputs.json")
+        target = Path("out/learn.mp4")
+        receipt.write_bytes(b"old receipt")
+        target.write_bytes(b"old preview")
+        self.batch.stereo_listen = True
+        self.batch.events = lambda page, i: [0]
+        def verified(big, small, *args, **kwargs):
+            return {big: {}, small: {}}
+
+        def stills(base, *args):
+            Path(base+"_sheet.jpg").write_bytes(b"sheet")
+            Path(base+".jpg").write_bytes(b"cover")
+            return 1
+
+        for change in ("picture", "audio", "receipt", None):
+            self.raw.write_bytes(b"fixture")
+            audio.write_bytes(b"mix")
+
+            def encode(*args):
+                Path(args[-1]).write_bytes(b"new")
+                if Path(args[-1]).suffix == ".mp3":
+                    self.assertIn("224k", args)
+                    if change == "picture":
+                        self.raw.write_bytes(b"new picture")
+                    elif change == "audio":
+                        audio.write_bytes(b"new audio")
+                    elif change == "receipt":
+                        (Path(args[-1]).parent / receipt.name).mkdir()
+
+            with (
+                self.subTest(change=change),
+                patch.object(delivery, "run", encode),
+                patch.object(delivery, "normalize_mix", lambda src,dest,*a: Path(dest).write_bytes(b"aac")),
+                patch.object(delivery, "verify_pair", verified),
+                patch.object(delivery, "stills", stills),
+            ):
+                if change:
+                    with self.assertRaises(OSError if change == "receipt" else ValueError):
+                        self.batch.finish("learn", 3, 30, [0])
+                    self.assertEqual(receipt.read_bytes(), b"old receipt")
+                    self.assertEqual(target.read_bytes(), b"old preview")
+                else:
+                    self.batch.finish("learn", 3, 30, [0])
+                    meta = json.loads(receipt.read_bytes())
+                    self.assertEqual(meta["listen"], fingerprint(Path("out/learn.mp3")))
+                    self.assertEqual(target.read_bytes(), b"new")
 
     def test_b009_validates_extents_before_saving(self):
         project = HERE.parent / "b-vibe/b009-minority-glass/render.py"
