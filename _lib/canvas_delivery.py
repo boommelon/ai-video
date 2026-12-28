@@ -228,7 +228,7 @@ def normalize(key, n, fps):
     return normalize_mix(key+'.wav', key+'.m4a', n, fps)
 
 
-def normalize_mix(src, dest, n, fps):
+def validate_mix(src, n, fps):
     samples = round(n*SR/fps)
     try:
         with wave.open(str(src)) as f:
@@ -240,9 +240,14 @@ def normalize_mix(src, dest, n, fps):
     except wave.Error:  # IEEE float WAV used by NumPy/SciPy mixers
         from scipy.io import wavfile
         rate, data = wavfile.read(src, mmap=True)
-        frames, channels = data.shape
+        frames, channels = data.shape if data.ndim == 2 else (len(data), 1)
     require((rate, channels) == (SR, 2), 'expected stereo 48 kHz WAV')
     require(frames >= samples, f'short mix: {frames} samples, expected at least {samples}')
+    return frames, samples
+
+
+def normalize_mix(src, dest, n, fps):
+    frames, samples = validate_mix(src, n, fps)
     trim = '' if frames == samples else f'atrim=end_sample={samples},'
     target = trim+'loudnorm=I=-14:TP=-2.6:LRA=9'
     meter = run('-i', src, '-vn', '-af', target+':print_format=json', '-f', 'null', '-')
@@ -350,21 +355,31 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
         return rows
 
 
-def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, audio=None,
-            tolerance_ms=40, reference=None, inputs=None, stereo_listen=False):
+def delivery_targets(key, n, fps, cover, *, receipt=True):
+    """The complete write set, shared by resume preflight and actual delivery."""
     base = 'out/'+key
-    master, pre = base+'_master.mp4', base+'.mp4'
-    listen, report = Path(base+'.mp3'), Path(base+'_audit.json')
-    extras = [Path(base+'_sheet.jpg'), listen, report]
+    files = dict(master=Path(base+'_master.mp4'), preview=Path(base+'.mp4'),
+                 audio=Path(key+'.m4a'), sheet=Path(base+'_sheet.jpg'), listen=Path(base+'.mp3'))
+    if 0 <= round(cover*fps) < n:  # B009 uses a separately painted cover.
+        files['cover'] = Path(base+'.jpg')
+    files['audit'] = Path(base+'_audit.json')
+    if receipt:
+        files['receipt'] = Path(base+'_inputs.json')
+    return files
+
+
+def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, audio=None,
+            tolerance_ms=40, reference=None, inputs=None, stereo_listen=False, replace=True):
+    files = delivery_targets(key, n, fps, cover, receipt=inputs is not None)
+    master, pre = files['master'].as_posix(), files['preview'].as_posix()
+    listen, report = files['listen'], files['audit']
+    extras = [v for k, v in files.items() if k not in ('master', 'preview', 'audio')]
     if inputs is not None:
-        receipt = Path(base+'_inputs.json')
+        receipt = files['receipt']
         before = inputs()
-        extras.append(receipt)
-    if 0 <= round(cover*fps) < n:
-        extras.insert(0, Path(base+'.jpg'))  # B009 uses a separately painted cover.
     with _stage_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
-                     size=size, budget=budget, copy_audio=bool(audio), replace=True,
-                     tolerance_ms=tolerance_ms, reference=reference, keep_audio=key+'.m4a',
+                     size=size, budget=budget, copy_audio=bool(audio), replace=replace,
+                     tolerance_ms=tolerance_ms, reference=reference, keep_audio=files['audio'],
                      extras=extras) as (rows, staged):
         movie = staged[Path(pre)]
         rows[pre]['longest_repeat_frames'] = stills(str(movie.with_suffix('')), n, fps, marks, cover)

@@ -88,6 +88,47 @@ class Checkpoints(unittest.TestCase):
                 self.batch.resume(["K"])
         movie.assert_called_once()
 
+    def test_resume_without_audit_never_overwrites_orphaned_delivery(self):
+        self.enterContext(patch.object(self.batch, "scene", return_value=nullcontext("stage")))
+        Path("out").mkdir()
+        self.batch.mix = Mock()
+        movie = self.enterContext(patch.object(self.batch, "movie"))
+        finish = self.enterContext(patch.object(self.batch, "finish"))
+        for name in ("learn_master.mp4", "learn.mp4", "learn.mp3", "learn_inputs.json", "learn_sheet.jpg"):
+            occupied = Path("out", name)
+            occupied.write_bytes(b"preserve")
+            for script in ("picture A", "changed"):
+                self.batch.source = lambda: script
+                with self.subTest(name=name, script=script), self.assertRaisesRegex(ValueError, "unverified"):
+                    self.batch.resume(["K"])
+                self.assertEqual(occupied.read_bytes(), b"preserve")
+            occupied.rename(occupied.with_suffix(".saved-" + occupied.suffix))
+        self.batch.mix.assert_not_called()
+        movie.assert_not_called()
+        finish.assert_not_called()
+
+    def test_resume_exclusive_even_if_another_export_finishes_during_encode(self):
+        import canvas_delivery as cd
+
+        self.enterContext(patch.object(self.batch, "scene", return_value=nullcontext("stage")))
+        self.batch.mix = lambda *a: Path("learn.wav").write_bytes(b"mix")
+        target = Path("out/learn.mp4")
+        def encode(*args):
+            Path(args[-1]).write_bytes(b"new")
+        def stills(base, *args):
+            target.write_bytes(b"concurrent")
+            Path(base + "_sheet.jpg").write_bytes(b"sheet")
+            Path(base + ".jpg").write_bytes(b"cover")
+            return 1
+        with (patch.object(cd, "run", encode), patch.object(cd, "stills", stills),
+              patch.object(cd, "normalize_mix", lambda src, dest, *a: Path(dest).write_bytes(b"aac")),
+              patch.object(cd, "verify_pair", lambda a, b, *args, **kw: {a: {}, b: {}}),
+              self.assertRaisesRegex(ValueError, "already exists")):
+            self.batch.resume(["K"])
+        self.assertEqual(target.read_bytes(), b"concurrent")
+        self.assertFalse(Path("out/learn_master.mp4").exists())
+        self.assertFalse(Path("out/learn_audit.json").exists())
+
     def test_finish_cannot_publish_changed_inputs_or_incomplete_receipt(self):
         import canvas_delivery as delivery
 

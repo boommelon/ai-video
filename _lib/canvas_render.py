@@ -14,7 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from canvas_delivery import audit, deliver, fingerprint, grid, require, run, verify
+from canvas_delivery import audit, deliver, delivery_targets, fingerprint, grid, require, run, verify
 from media_tools import playwright_options
 
 # Encoder, file signature and end marker for the browser-to-encoder transport.
@@ -147,7 +147,7 @@ class Batch:
         if self.proof_extra:
             self.proof_extra(page, i)
 
-    def finish(self, key, n, fps, marks, page=None):
+    def finish(self, key, n, fps, marks, page=None, *, replace=True):
         i = self.names.index(key)
         raw = Path(key+'_raw.mp4')
         events = self.checkpoint(i, raw)
@@ -161,7 +161,8 @@ class Batch:
 
         return deliver(key, n, fps, marks, self.covers[i], events, size=self.size,
                        budget=self.budget, audio=self.audio(i), tolerance_ms=self.tolerance_ms,
-                       reference=self.reference(i), inputs=inputs, stereo_listen=self.stereo_listen)
+                       reference=self.reference(i), inputs=inputs, stereo_listen=self.stereo_listen,
+                       replace=replace)
 
     def _inputs(self, i):
         key = self.names[i]
@@ -219,12 +220,12 @@ class Batch:
             receipt.replace(path.with_suffix('.picture.json'))
             return events
 
-    def movie(self, page, i):
+    def movie(self, page, i, *, replace=True):
         key, n = self.names[i], self.counts[i]
         self.picture(page, i, key+'_raw.mp4', validate=self.validate_picture)
         if not self.audio(i):
             self.mix(page, i, key, n/self.fps)
-        return self.finish(key, n, self.fps, self.marks(i), page)
+        return self.finish(key, n, self.fps, self.marks(i), page, replace=replace)
 
     def resume(self, keys):
         """Never infer a matching render from a frame count or a previous audit."""
@@ -233,14 +234,21 @@ class Batch:
                 i = self.ids.index(letter)
                 key, n = self.names[i], self.counts[i]
                 raw = Path(key+'_raw.mp4')
-                complete = Path(f'out/{key}_audit.json').exists()
+                targets = delivery_targets(key, n, self.fps, self.covers[i])
+                complete = targets['audit'].is_file()
+                if not complete:
+                    # Missing audit does not prove an empty destination. Stop before
+                    # rendering or mixing, and enforce exclusive creation at publish too.
+                    occupied = [str(p) for p in targets.values() if p.exists() or p.is_symlink()]
+                    require(not occupied, f'{key}: unverified existing output {occupied}; '
+                            'inspect before an explicit movie or finish rebuild')
                 try:
                     events = self.checkpoint(i, raw)
                 except (ValueError, OSError) as exc:
                     if complete:
                         raise ValueError(f'{key}: unverified existing output; use verify to inspect '
                                          'or movie to rebuild') from exc
-                    self.movie(page, i)
+                    self.movie(page, i, replace=False)
                     continue
                 require(_seal(self.events(page, i)) == _seal(events), 'scene events changed')
                 if complete:
@@ -256,7 +264,7 @@ class Batch:
                     continue
                 if not self.audio(i):
                     self.mix(page, i, key, n/self.fps)
-                self.finish(key, n, self.fps, self.marks(i), page)
+                self.finish(key, n, self.fps, self.marks(i), page, replace=False)
 
     def recheck(self, keys, equal=()):
         tracks = {}
