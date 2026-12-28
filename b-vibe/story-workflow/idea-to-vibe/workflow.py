@@ -217,8 +217,10 @@ def render_shot(run, shot):
     entry = run/"src"/f"{shot.name}.tsx"
     with tempfile.TemporaryDirectory(dir=run/"shots", prefix=".render-") as tmp:
         fresh = Path(tmp)/"shot.mp4"
+        # Independent entry files change the webpack cache key every shot.
+        # Reuse encoded shots, without writing a disposable bundle per entry.
         cmd = [remotion_tool(), "render", entry, "Draft", fresh, "--codec=h264",
-               "--muted", "--gl=swangle", "--log=info"]
+               "--muted", "--gl=swangle", "--log=info", "--bundle-cache=false"]
         if os.getenv("CHROME_PATH"):
             cmd.append("--browser-executable=" + os.environ["CHROME_PATH"])
         command(cmd, run)
