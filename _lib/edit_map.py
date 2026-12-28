@@ -25,6 +25,34 @@ def _signature(doc):
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def normalize_timeline(doc):
+    """Adapt the original word-timed narration schema (003/src/tl.ts).
+
+    Only this format has a fixed 30 fps, 250 ms scene lead and 2.5 s tail.
+    Use full spoken lines as cues, independent of on-screen word effects.
+    """
+    if not (isinstance(doc, dict) and {"voice", "rate", "total", "chars", "segments"} <= doc.keys()
+            and not doc.keys() & {"shots", "cuts", "durationSec", "durationFrames", "total_frames",
+                                  "total_duration_s", "fps", "cues", "subtitles", "dialogue"}):
+        return doc
+    rows = doc["segments"]
+    if not isinstance(rows, list) or not rows or not all(isinstance(s, dict)
+            and {"i", "scene", "text", "start", "end", "words"} <= s.keys() for s in rows):
+        return doc
+    total = _number(doc["total"], "narration duration")
+    scenes, cues = [], []
+    for i, row in enumerate(rows):
+        start = _number(row["start"], "line start")
+        end = _number(row["end"], "line end")
+        if (row["i"] != i or not start < end <= total or cues and start < cues[-1]["t1"]):
+            raise ValueError(f"invalid word-timed line {i}")
+        if not scenes or scenes[-1]["scene"] != row["scene"]:
+            scenes.append(dict(id=row["scene"], scene=row["scene"], t=max(0, start - .25)))
+        cues.append(dict(id=f"line-{i}", t0=start, t1=end, text=row["text"]))
+    frames = math.ceil((total + 2.5) * 30)
+    return dict(doc, segments=scenes, cues=cues, durationFrames=frames, fps=30)
+
+
 def _cuts(doc, fps, total):
     """Prefer actual B-line frame boundaries. DirectorDsl switches at t >= start."""
     is_draft = "shots" not in doc and not any(k in doc for k in ("segments", "cuts")) and (
@@ -87,6 +115,8 @@ def _cuts(doc, fps, total):
 
 def compile_edit(doc, *, fps=None):
     """Return half-open frame ranges, visible text and editorial marks by shot."""
+    original = doc
+    doc = normalize_timeline(doc)
     hz = _integer(doc.get("fps", fps if fps is not None else 30), "fps")
     if hz < 1 or (fps is not None and hz != fps):
         raise ValueError("timeline and episode fps disagree")
@@ -132,11 +162,11 @@ def compile_edit(doc, *, fps=None):
                     raise ValueError(f"{sid}: {name} outside shot")
                 local.append({"name": name, "frame": f, "visible": beat.get("visible")})
         shots.append(dict(id=sid, start=a, end=b, description=row.get("subject_action")
-                          or row.get("label") or row.get("scene", ""),
+                          or row.get("label") or row.get("scene") or (action if isinstance(action, str) else ""),
                           cues=[dict(text=text, speaker=speaker, start=max(x,a)-a, end=min(y,b)-a)
                                 for x, y, text, speaker in cues if x < b and y > a],
                           events=sorted(local, key=lambda e: e["frame"])))
-    return {"fps": hz, "frames": total, "timeline_sha256": _signature([hz, total, doc]), "shots": shots}
+    return {"fps": hz, "frames": total, "timeline_sha256": _signature([hz, total, original]), "shots": shots}
 
 
 def samples(total, shots=(), count=8):

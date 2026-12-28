@@ -931,20 +931,28 @@ def _current_render(record, source, video, sheet, dynamic):
     return all(path.is_file() and record.get(key) == sha256_file(path) for path, key in outputs)
 
 
-def production_issue(proj, ep):
-    """An opt-in episode needs a current picture, mix and render, even for direct audit."""
-    if "production" not in ep:
-        return None
-    from production import picture_issue
-    if problem := picture_issue(proj, ep):
-        return problem
-    stages = load_state(proj)["stages"]
-    if _changed_speech(proj, ep, stages) or _mix_stale(proj, ep, stages.get("audio", {})):
-        return "missing or stale speech / mix"
+def _render_stale(proj, ep, stages):
+    # Legacy standalone masters may have no Studio state. Once initialized or
+    # rendered here, an MP4 alone is not evidence of a completed render.
+    if "production" not in ep and stages.keys().isdisjoint({"init", "render", "render_frames"}):
+        return False
     master = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
     dynamic = camera_enabled(ep) and (proj / "src/timeline.json").is_file()
-    if not _current_render(stages.get("render", {}), _src_tree_sha(proj), master, sheet, dynamic):
+    return not _current_render(stages.get("render", {}), _src_tree_sha(proj), master, sheet, dynamic)
+
+
+def production_issue(proj, ep):
+    """Require a current Studio render and, if enabled, a matching production picture."""
+    stages = load_state(proj).get("stages", {})
+    if "production" not in ep:
+        return "missing or stale Studio render" if _render_stale(proj, ep, stages) else None
+    from production import picture_issue
+    if problem := picture_issue(proj, ep):
+        return problem
+    if _changed_speech(proj, ep, stages) or _mix_stale(proj, ep, stages.get("audio", {})):
+        return "missing or stale speech / mix"
+    if _render_stale(proj, ep, stages):
         return "missing or stale production render"
     return None
 
@@ -1445,13 +1453,9 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
         summary["next"] = {"stage": "production", "note": problem,
                            "cmd": f'studio.py "{proj}" production --spec "{spec}" plan'}
         return summary
-    render = st.get("render", {})
-    sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
-    dynamic = camera_enabled(ep) and (proj / "src/timeline.json").is_file()
-    stale = bool(("production" in ep or render.get("src_sha")) and not _current_render(
-        render, _src_tree_sha(proj), out_mp4, sheet, dynamic))
+    stale = _render_stale(proj, ep, st)
     if stale:
-        summary["stages"]["render"] = "stale"
+        summary["stages"]["render"] = "stale" if st.get("render") else "pending"
     if stale or not out_mp4.is_file():
         if _cloud_workspace():
             summary["next"] = {"stage": "render", "host": "render-host", "note": "在 Windows 项目副本执行渲染"}

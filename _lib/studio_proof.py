@@ -5,7 +5,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from edit_map import compile_edit, samples
+from action_select_media import inspect_video
+from edit_map import compile_edit, normalize_timeline, samples
 from media_tools import find_chrome, find_ffmpeg
 
 
@@ -41,20 +42,17 @@ def sheet(project, episode, output, cli=None, browser_options=()):
     fps = episode.get("fps", 30)
     edit = None
     if timeline.is_file():
-        doc = json.loads(timeline.read_text(encoding="utf-8-sig"))
+        doc = normalize_timeline(json.loads(timeline.read_text(encoding="utf-8-sig")))
         if doc.get("durationSec") or doc.get("durationFrames") or doc.get("total_frames"):
             edit = compile_edit(doc, fps=fps)
     total = edit["frames"] if edit else None
     decoded = episode.get("_decoded", False)
     if decoded:
         video = project / episode.get("output_mp4", f"out/{episode['id']}.mp4")
-        # Count the actual CFR MP4 packets, even without ffprobe on PATH.
+        # Seeking by a nominal fps can silently label F9 as F11. Verify
+        # the actual presentation clock before sampling the encoded movie.
+        actual, _ = inspect_video(video, fps)
         ff = find_ffmpeg()
-        packets = subprocess.check_output([
-            ff, "-nostdin", "-v", "error", "-i", str(video), "-map", "0:v:0",
-            "-c:v", "copy", "-f", "framecrc", "-",
-        ])
-        actual = sum(bool(line) and not line.startswith(b"#") for line in packets.splitlines())
         if not actual or total and total != actual:
             raise ValueError(f"QA frame count mismatch: expected {total}, got {actual}")
         total = actual
@@ -69,7 +67,7 @@ def sheet(project, episode, output, cli=None, browser_options=()):
     if decoded:
         for fr, path in stills:
             png = subprocess.check_output([
-                ff, "-nostdin", "-v", "error", "-ss", str(fr/fps), "-i", str(video),
+                ff, "-nostdin", "-v", "error", "-xerror", "-ss", str(fr/fps), "-i", str(video),
                 "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-",
             ])
             if not png:

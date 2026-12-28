@@ -44,9 +44,15 @@ def _decode(path, *output):
 
 
 def count_frames(path, fps, aspect, *, size=None):
+    return inspect_video(path, fps, aspect, size=size)[0]
+
+
+def inspect_video(path, fps, aspect=None, *, size=None):
+    """Check the native clock and return frame count and constant raster dimensions."""
     # Preserve PTS at microsecond precision. A nominal fps or frame count alone
     # cannot catch a missing frame followed by a duplicated presentation time.
-    aw, ah = map(int, str(aspect).split(":"))
+    if aspect is not None:
+        aw, ah = map(int, str(aspect).split(":"))
     log = _decode(path, "-vf", "settb=AVTB,showinfo=checksum=0", "-f", "null", "-")
     pattern = rb"showinfo[^\n]+?\bn:\s*(\d+)\s+pts:\s*(-?\d+)[^\n]*?sar:(\d+)/(\d+) s:(\d+)x(\d+)"
     n = 0
@@ -54,14 +60,16 @@ def count_frames(path, fps, aspect, *, size=None):
         ordinal, pts, sn, sd, w, h = map(int, row)
         if ordinal != n or abs(pts - n * 1e6 / fps) > 100:
             raise ValueError(f"F{n} 时间戳与 {fps:g} fps 不符，请核对起点或变帧率")
-        if size is not None and (w, h) != tuple(size):
+        if size is None:
+            size = (w, h)
+        if (w, h) != tuple(size):
             raise ValueError(f"F{n} size {w}x{h} != {size}")
-        if (sn and sn != sd) or w * ah != h * aw:
+        if (sn and sn != sd) or (aspect is not None and w * ah != h * aw):
             raise ValueError(f"F{n} 画幅 {w}×{h} 不符，请先转为方形像素并按 {aspect} 裁片")
         n += 1
     if not n:
         raise ValueError("no decoded frames")
-    return n
+    return n, tuple(size)
 
 
 def source_strip(path, start, stop, beats, sheet, fps):

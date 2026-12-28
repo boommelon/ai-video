@@ -27,41 +27,28 @@ from PIL import Image, ImageDraw, ImageOps
 
 
 if __package__:
-    from .media_tools import find_ffmpeg as _ffmpeg_bin
+    from .media_tools import find_ffmpeg as _ffmpeg_bin, stage_outputs
+    from .vibe_preview import digest
 else:
-    from media_tools import find_ffmpeg as _ffmpeg_bin
-
-
-def _ffprobe_duration(mp4: pathlib.Path) -> float:
-    proc = subprocess.run([_ffmpeg_bin(), "-i", str(mp4)], capture_output=True, text=True, errors="replace")
-    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr)
-    if not m:
-        raise ValueError(f"Could not parse duration from ffmpeg output for {mp4}")
-    h, mi, s = int(m.group(1)), int(m.group(2)), float(m.group(3))
-    return h * 3600 + mi * 60 + s
+    from media_tools import find_ffmpeg as _ffmpeg_bin, stage_outputs
+    from vibe_preview import digest
 
 
 def _extract_frames(mp4: pathlib.Path, n_frames: int, tmp_dir: pathlib.Path) -> list[tuple[float, Image.Image]]:
-    dur = _ffprobe_duration(mp4)
-    if dur <= 0:
-        raise ValueError(f"Invalid video duration: {dur}")
-    margin = min(0.5, dur * 0.02)
-    times = np.linspace(margin, max(margin, dur - margin), n_frames)
-    frames: list[tuple[float, Image.Image]] = []
-    ff = _ffmpeg_bin()
-    for idx, t in enumerate(times):
-        out_img = tmp_dir / f"f_{idx:02d}.jpg"
-        cmd = [
-            ff, "-y", "-v", "error",
-            "-ss", f"{t:.3f}", "-i", str(mp4),
-            "-frames:v", "1", "-q:v", "3",
-            str(out_img),
-        ]
-        subprocess.run(cmd, check=True)
-        if out_img.is_file():
-            with Image.open(out_img) as im:
-                frames.append((float(t), im.convert("RGB").copy()))
-    return frames
+    # The container duration can extend past the last picture (e.g. audio
+    # trailing the video). Select actual frame ordinals and label decoded PTS.
+    log = subprocess.check_output([
+        _ffmpeg_bin(), "-nostdin", "-v", "error", "-xerror", "-threads", "1",
+        "-i", str(mp4), "-map", "0:v:0", "-fps_mode", "passthrough",
+        "-threads", "1", "-f", "null", "-progress", "pipe:1", "-",
+    ])
+    counts = re.findall(rb"^frame=(\d+)", log, re.M)
+    if not counts or int(counts[-1]) < n_frames:
+        raise ValueError(f"not enough decoded frames for {n_frames} samples")
+    total = int(counts[-1])
+    targets = [round(i*(total-1)/max(1, n_frames-1)) for i in range(n_frames)]
+    images, stamps = _extract_samples(mp4, tmp_dir/"frames", targets)
+    return [(stamp/1e6, _tile(path)) for stamp, path in zip(stamps, images, strict=True)]
 
 
 def _frame_signature(im: Image.Image) -> tuple[np.ndarray, np.ndarray]:
@@ -119,7 +106,7 @@ def _detect_carousel_repeats(
 def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathlib.Path, cols: int = 4,
                          *, labels: list[str] | None = None) -> None:
     if not frames:
-        return
+        raise ValueError("no frames for review sheet")
     rows = math.ceil(len(frames) / cols)
     w, h = frames[0][1].size
     tw, th = (270, 480) if h > w else (480, 270)
@@ -137,7 +124,7 @@ def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathl
     canvas.save(out_jpg, quality=88)
 
 
-def _extract_action(mp4, folder, targets, fps):
+def _extract_samples(mp4, folder, targets):
     # Check original presentation times after ordinal selection, never resample.
     folder.mkdir()
     expr = "+".join(f"eq(n,{frame})" for frame in targets)
@@ -153,6 +140,11 @@ def _extract_action(mp4, folder, targets, fps):
     paths = sorted(folder.glob("*.png"))
     if len(paths) != len(targets) or len(stamps) != len(targets):
         raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
+    return paths, [int(stamp) for stamp in stamps]
+
+
+def _extract_action(mp4, folder, targets, fps):
+    paths, stamps = _extract_samples(mp4, folder, targets)
     for frame, stamp in zip(targets, stamps, strict=True):
         if abs(int(stamp) / 1e6 - frame / fps) > 0.0001:
             raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
@@ -223,11 +215,9 @@ def run_action_review(mp4: pathlib.Path, out_dir: pathlib.Path, shotlist: pathli
     """Compare the planned poses and optionally the motion across cuts and contact."""
     if __package__:
         from .shotlist_gate import validate_shotlist
-        from .vibe_preview import digest
         from .media_tools import publish_files
     else:
         from shotlist_gate import validate_shotlist
-        from vibe_preview import digest
         from media_tools import publish_files
 
     files = [mp4, shotlist] + ([preview] if preview else [])
@@ -295,19 +285,27 @@ def run_action_review(mp4: pathlib.Path, out_dir: pathlib.Path, shotlist: pathli
 
 
 def _load_cues(timeline_path: pathlib.Path | None) -> list[dict[str, Any]]:
-    if not timeline_path or not timeline_path.is_file():
+    if timeline_path is None:
         return []
-    data = json.loads(timeline_path.read_text(encoding="utf-8"))
-    return data.get("cues", [])
+    if __package__:
+        from .edit_map import normalize_timeline
+    else:
+        from edit_map import normalize_timeline
+    data = normalize_timeline(json.loads(timeline_path.read_text(encoding="utf-8-sig")))
+    tracks = [data[k] for k in ("cues", "subtitles", "dialogue") if data.get(k)]
+    if len(tracks) > 1:
+        raise ValueError("ambiguous subtitle tracks")
+    return tracks[0] if tracks else []
 
 
 def _cue_at(cues: list[dict[str, Any]], t: float) -> str:
+    lines = []
     for c in cues:
-        s = float(c.get("start", c.get("t0", 0)))
-        e = float(c.get("end", c.get("t1", 0)))
-        if s <= t <= e:
-            return str(c.get("text", "")).strip()
-    return ""
+        start = float(c.get("start", c.get("t0", c.get("start_s", 0))))
+        end = float(c.get("end", c.get("t1", c.get("end_s", 0))))
+        if start <= t < end:
+            lines.append(str(c.get("text", "")).strip())
+    return " / ".join(lines)
 
 
 def run_visual_review(
@@ -321,28 +319,43 @@ def run_visual_review(
     report_json = out_dir / "visual_review.json"
     report_md = out_dir / "visual_review.md"
 
-    with tempfile.TemporaryDirectory() as td:
-        frames = _extract_frames(mp4, n_frames=n_frames, tmp_dir=pathlib.Path(td))
-        _build_contact_sheet(frames, sheet_path)
-        carousel = _detect_carousel_repeats(frames)
+    if type(n_frames) is not int or n_frames <= 0:
+        raise ValueError("expected a positive frame count")
+    inputs = [mp4] + ([timeline] if timeline else [])
+    outputs = [sheet_path, report_md, report_json]
+    if {p.resolve() for p in inputs}.intersection(p.resolve() for p in outputs):
+        raise ValueError("review outputs overlap inputs")
+    before = [digest(p) for p in inputs]
+    with stage_outputs(outputs, replace=True) as staged:
+        frames = _extract_frames(mp4, n_frames, staged[sheet_path].parent)
+        if len(frames) != n_frames:
+            raise ValueError(f"missing review frames: got {len(frames)} of {n_frames}")
+        _build_contact_sheet(frames, staged[sheet_path])
         cues = _load_cues(timeline)
-        frame_notes = [
-            {"index": i + 1, "time_s": round(t, 2), "subtitle": _cue_at(cues, t)}
-            for i, (t, _) in enumerate(frames)
-        ]
+        payload = {
+            "video": str(mp4), "video_sha256": before[0],
+            "timeline_sha256": before[1] if timeline else None,
+            "sheet": str(sheet_path), "sheet_sha256": digest(staged[sheet_path]),
+            "carousel_check": _detect_carousel_repeats(frames),
+            "frames": [
+                {"index": i + 1, "time_s": round(t, 6), "subtitle": _cue_at(cues, t)}
+                for i, (t, _) in enumerate(frames)
+            ],
+        }
+        staged[report_md].write_text(_review_text(payload), encoding="utf-8")
+        staged[report_json].write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        if before != [digest(p) for p in inputs]:
+            raise ValueError("review inputs changed during extraction")
+    return payload
 
-    payload = {
-        "video": str(mp4),
-        "sheet": str(sheet_path),
-        "carousel_check": carousel,
-        "frames": frame_notes,
-    }
-    report_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
+def _review_text(payload):
+    mp4, sheet_path = pathlib.Path(payload["video"]), pathlib.Path(payload["sheet"])
+    carousel, frame_notes = payload["carousel_check"], payload["frames"]
     lines = [
         f"# 视觉审片报告 · {mp4.name}",
         "",
-        f"- 审片拼图 `{sheet_path.name}`（{len(frames)} 帧）",
+        f"- 审片拼图 `{sheet_path.name}`（{len(frame_notes)} 帧）",
         f"- 非相邻帧重复率（Anti-Carousel）：**{carousel['carousel_repeat_ratio']*100:.1f}%**（重复对数：{carousel['repeat_pair_count']}）",
         f"- 轮播作弊判定：{'❌ 疑似机械轮播（请改为原生动态演进，禁止复用静态图刷多样性）' if carousel['is_carousel_suspect'] else '✅ 未检出明显机械轮播'}",
         "",
@@ -352,11 +365,10 @@ def run_visual_review(
         for p in carousel["repeat_pairs"]:
             lines.append(f"- #{p['frame_a']+1:02d} ({p['time_a']}s) ↔ #{p['frame_b']+1:02d} ({p['time_b']}s) · 相似度 {p['similarity']}")
         lines.append("")
-    lines.append(f"## {len(frames)} 帧时间码与口播对照（供视觉审片打分与定向改代码）")
+    lines.append(f"## {len(frame_notes)} 帧时间码与口播对照（供视觉审片打分与定向改代码）")
     for fn in frame_notes:
         lines.append(f"- **#{fn['index']:02d} ({fn['time_s']}s)**：{fn['subtitle'] or '（无字幕/气口）'}")
-    report_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return payload
+    return "\n".join(lines) + "\n"
 
 
 def main() -> int:
@@ -379,7 +391,10 @@ def main() -> int:
             ap.error(str(exc))
         print(f"{len(report['shots'])} action sheets extracted. Visual review required.")
         return 0
-    res = run_visual_review(args.mp4, args.out_dir, args.timeline, args.frames)
+    try:
+        res = run_visual_review(args.mp4, args.out_dir, args.timeline, args.frames)
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        ap.error(f"Review failed. No new sheet or report published. {exc}")
     c = res["carousel_check"]
     print(f"[visual_review] repeat_ratio={c['carousel_repeat_ratio']} pairs={c['repeat_pair_count']} suspect={c['is_carousel_suspect']}")
     return 2 if c["is_carousel_suspect"] else 0

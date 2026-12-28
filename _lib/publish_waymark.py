@@ -208,13 +208,12 @@ def preflight_check(proj: pathlib.Path, platform: str) -> dict[str, Any]:
     managed = "production" in ep
     warnings: list[str] = []
     errors: list[str] = []
-    if managed:
-        try:
-            issue = studio.production_issue(proj, ep)
-        except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
-            issue = str(exc) or "invalid production inputs"
-        if issue:
-            errors.append(f"Production needs rebuilding. {issue}")
+    try:
+        issue = studio.production_issue(proj, ep)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+        issue = str(exc) or "invalid production inputs"
+    if issue:
+        errors.append(f"Production needs rebuilding. {issue}")
 
     mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     if not mp4.is_file():

@@ -193,6 +193,38 @@ class StudioCacheTest(unittest.TestCase):
         self.assertEqual(set(self.film.parent.glob("*.mp4")), {self.film, self.source})
         self.assertEqual(list(self.film.parent.glob("*.edl.json")), [self.edits])
 
+    def test_first_render_failure_never_advances_to_audit(self):
+        def encode(args, **kw):
+            Path(args[4]).write_bytes(b"partial")
+            if failure == "encoder":
+                raise RuntimeError("encoder")
+
+        def extract(project, episode, dest):
+            dest.write_bytes(b"incomplete")
+            (dest.parent / "qa_00_f0.png").write_bytes(b"partial")
+            raise RuntimeError("extraction")
+
+        for failure in ("encoder", "extraction"):
+            with (self.subTest(failure=failure), patch.object(studio, "_require_render_host"),
+                  patch.object(studio, "remotion_cli", return_value="remotion"),
+                  patch.object(studio, "browser_options", return_value=[]),
+                  patch.object(studio.subprocess, "run", encode),
+                  patch.object(studio, "_make_contact_sheet", extract),
+                  self.assertRaisesRegex(RuntimeError, failure)):
+                studio.cmd_render(self.proj)
+            self.assertFalse(self.film.exists())
+            self.assertFalse(self.sheet.exists())
+            self.assertFalse(list(self.sheet.parent.glob("qa_*.png")))
+            self.assertEqual(self.status()["next"]["stage"], "render")
+
+        # A file already left behind by a previous version is not a receipt.
+        self.film.write_bytes(b"orphan")
+        self.assertEqual(self.status()["next"]["stage"], "render")
+        with self.assertRaisesRegex(ValueError, "stale Studio render"):
+            studio.cmd_audit(self.proj)
+        studio.save_stage(self.proj, "render", {"status": "failed"})
+        self.assertEqual(self.status()["next"]["stage"], "render")
+
     def test_failure_preserves_previous_render_and_all_qa_files(self):
         for error in ("encoder", "camera", "QA", "inputs changed"):
             with self.subTest(error=error):

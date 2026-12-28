@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 from action_board import frame_ranges
-from edit_map import compile_edit
+from edit_map import compile_edit, normalize_timeline
 from generation_plan import compile_plan
 from vibe_preview import digest, fingerprint
 
@@ -33,6 +33,7 @@ def read(root, name):
 
 def from_edit(doc, aspect, project):
     """A-line DSL, timecoded dialogue, frame cuts and Vibe beats share local clocks."""
+    doc = normalize_timeline(doc)
     source = doc.get("shots") or doc.get("cuts") or doc.get("segments")
     if not source and doc.get("beats") and "shot_id" in doc["beats"][0]:
         source = doc["beats"]

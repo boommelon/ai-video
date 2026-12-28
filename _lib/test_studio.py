@@ -44,6 +44,14 @@ def synthetic_review(run, card, beats, revision=1, by="owner"):
     })
 
 
+def record_render(proj):
+    ep = studio.load_episode(proj)
+    sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
+    sheet.write_bytes(b"test sheet")
+    studio.save_stage(proj, "render", dict(status="done", src_sha=studio._src_tree_sha(proj),
+                      mp4_sha=studio.sha256_file(proj / ep["output_mp4"]), sheet_sha=studio.sha256_file(sheet)))
+
+
 class StudioPipelineTests(unittest.TestCase):
     def test_strict_ppt(self):
         from audit_v3 import ppt_checks
@@ -140,6 +148,10 @@ class StudioPipelineTests(unittest.TestCase):
             Image.new("RGB", (1920, 1080), (240, 240, 240)).save(proj / "out" / "cover_ep_check_xhs_16x9.jpg")
             ep["publish"]["xhs"]["body"] = "完整避坑清单放评论区，欢迎交流。"
             studio.write_json(proj / "episode.json", ep)
+            orphan = PW.preflight_check(proj, "xhs")
+            self.assertFalse(orphan["ok"])
+            self.assertIn("stale Studio render", str(orphan["blocking_checks"]))
+            record_render(proj)
             chk2 = PW.preflight_check(proj, "xhs")
             self.assertTrue(chk2["ok"])
 
@@ -182,6 +194,7 @@ class StudioPipelineTests(unittest.TestCase):
             ep["tts"]["chunks"] = [{"id": "01_hook", "text": "昨天发视频翻车了，折腾三小时重做。", "gap_after": 0.35}]
             studio.write_json(proj / "episode.json", ep)
 
+            record_render(proj)
             # Auto-derived zhihu/kuaishou/youtube copies scrub cross-platform names and superlatives
             for plat in ("zhihu", "kuaishou", "youtube"):
                 chk = PW.preflight_check(proj, plat)

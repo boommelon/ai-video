@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -39,6 +40,40 @@ class ActionReviewTest(unittest.TestCase):
             ],
             check=True,
         )
+
+    def test_review_requires_every_frame_and_never_relabels_old_sheet(self):
+        self.make_video(24, 25)
+        report = visual_review.run_visual_review(self.movie, self.root, n_frames=5)
+        self.assertEqual([f["time_s"] for f in report["frames"]], [0, .25, .5, .75, 1])
+        sheet = Path(report["sheet"])
+        self.assertEqual(report["sheet_sha256"], visual_review.digest(sheet))
+        old = {p: p.read_bytes() for p in
+               [sheet, self.root/"visual_review.json", self.root/"visual_review.md"]}
+        self.make_video(24, 26)
+        self.assertNotEqual(report["video_sha256"], visual_review.digest(self.movie))
+        for frames in ([], [(0, Image.new("RGB", (10, 10)))]):
+            with (patch.object(visual_review, "_extract_frames", return_value=frames),
+                  self.assertRaisesRegex(ValueError, "missing review frames")):
+                visual_review.run_visual_review(self.movie, self.root, n_frames=5)
+            self.assertEqual({p: p.read_bytes() for p in old}, old)
+
+        with (patch.object(visual_review, "_review_text", side_effect=ValueError("notes")),
+              self.assertRaisesRegex(ValueError, "notes")):
+            visual_review.run_visual_review(self.movie, self.root, n_frames=5)
+        self.assertEqual({p: p.read_bytes() for p in old}, old)
+        for count in (0, -1, 27):
+            with self.assertRaises(ValueError):
+                visual_review.run_visual_review(self.movie, self.root/"new", n_frames=count)
+            self.assertFalse((self.root/"new/qa_16frames.jpg").exists())
+
+    def test_same_review_clock_for_dialogue_and_subtitles(self):
+        root = shotlist_gate.HERE.parent
+        for path, t in [("017-vox-v4/src/timeline.json", 5),
+                        ("b-vibe/b006-on-the-way/timeline_plan_v2.json", 17)]:
+            self.assertTrue(visual_review._cue_at(visual_review._load_cues(root / path), t))
+        rows = [dict(t0=0, t1=1, text="前"), dict(t0=1, t1=2, text="后"),
+                dict(t0=.5, t1=2, text="同时")]
+        self.assertEqual(visual_review._cue_at(rows, 1), "后 / 同时")
 
     def test_single_flash_and_geometry(self):
         self.make_video(24, 324)

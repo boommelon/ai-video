@@ -17,9 +17,9 @@ def read(path):
 
 class Edits(unittest.TestCase):
     def test_real_edits_cover_opening_and_last_frame(self):
-        paths = [p for p in ROOT.glob("0*/src/timeline*.json") if not p.parents[1].name.startswith("003-")]
+        paths = list(ROOT.glob("0*/src/timeline*.json"))
         paths += list(B006.glob("timeline_plan*.json")) + list(ROOT.glob("b-vibe/b00*/shotlist.json"))
-        self.assertGreaterEqual(len(paths), 18)
+        self.assertGreaterEqual(len(paths), 20)
         for path in paths:
             with self.subTest(path=path):
                 edit = compile_edit(read(path))

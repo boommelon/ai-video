@@ -27,9 +27,13 @@ class Delivery(unittest.TestCase):
             frames = studio._make_contact_sheet(root, ep, sheet)
             self.assertEqual(len(set(frames)), 8)
             self.assertTrue(all(0 <= fr < 12 for fr in frames))
-            with patch('studio.subprocess.check_output', side_effect=[b"0,0,0,1", b""]):
+            original = sheet.read_bytes()
+            with self.assertRaisesRegex(ValueError, 'fps'):
+                studio._make_contact_sheet(root, dict(ep, fps=30), sheet)
+            with patch('studio.subprocess.check_output', return_value=b""):
                 with self.assertRaisesRegex(ValueError, 'Missing QA frame'):
                     studio._make_contact_sheet(root, ep, sheet)
+            self.assertEqual(sheet.read_bytes(), original)
 
     @unittest.skipUnless(shutil.which(cd.audit.FF), 'FFmpeg or imageio-ffmpeg required')
     def test_real_pair_rejects_one_frame_late_flash_with_identical_aac(self):
