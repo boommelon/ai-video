@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 BASIC = (
     "action_direction", "bend_path", "gesture_timing", "motion_evidence", "pair_motion",
     "perception_evidence", "pose_compare", "pose_sheet", "stage_bundle", "stage_camera", "stage_cli",
-    "stage_witness", "take_study", "visual_import",
+    "stage_witness", "take_study", "visual_import", "staging_research",
 )
 MEDIA = ("blocking_map", "impact_sound", "motion_trails", "reference_board", "stage_view", "stage_detect")
 

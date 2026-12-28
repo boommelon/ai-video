@@ -6,6 +6,10 @@
 
 这是一套拍摄参考。服装、表情和最终画面交给创作者，工具只替你算出在指定姿势、镜头和时长下哪些动作能同时成立。先看[同行怎么处理打戏和错误](staging/CREATORS.md)，再看[哪里需要返工](SHOT_PRACTICE.md)。
 
+### 看数据或改分镜
+
+[打开研究资料索引](staging/research/README.md)，可取离线交互页、Excel、CSV 和三组可编辑提示。用[跨平台案例](staging/CrossPlatform.md)定位该改哪一步，再看[相同结尾如何改写成不同输入](staging/ToolChoices.md)。遇到分镜与回片看起来都对、连起来却讲不清的情况，参照[返工复盘](staging/RehearsalLessons.md)核对判据、遮挡和时序。
+
 ## 三条命令试用
 
 在仓库根目录使用 Python 3.11 或以上版本。下列命令无需 Node、媒体、模型和账号，使用仓库内已有的 Three.js MIT 发行文件。每次导出使用一个新目录。
