@@ -127,7 +127,7 @@ class ResumeTests(unittest.TestCase):
         run = self.run_dir
         old = w.render(run, None)
         result = runcli(run, "review", "pass", "--reviewer", "owner", "--sha", old["sha256"],
-                        "--note", "TEST only, synthetic owner")
+                        "--manifest", old["manifest_sha256"], "--note", "TEST only, synthetic owner")
         self.assertEqual(result["stage"], "READY_FOR_ART_AND_FULL_PLAN")
         for path, todo in ((old["file"], []), (old["shots"]["release"]["file"], ["release"]),
                            ("src/release.tsx", ["release"])):
@@ -137,7 +137,7 @@ class ResumeTests(unittest.TestCase):
                 target.write_bytes(b"changed")
                 self.assertEqual(runcli(run, "next")["render_shots"], todo)
                 with self.assertRaisesRegex(ValueError, "当前播放文件"):
-                    w.review(run, "pass", "owner", old["sha256"], "TEST")
+                    w.review(run, "pass", "owner", old["sha256"], "TEST", manifest=old["manifest_sha256"])
                 target.write_bytes(original)
         # A change during assembly cannot publish a preview of the wrong input.
         entry = run/"src/opening.tsx"
@@ -166,6 +166,112 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(new["changed"], ["pressure"])
         self.assertEqual(new["rendered"], [])
         self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+
+    def test_late_review_cannot_approve_identical_bytes_from_another_revision(self):
+        import studio
+
+        run = self.run_dir
+        one = w.render(run, None)
+        sent = runcli(run, "next")
+        self.assertEqual(sent["manifest_sha256"], one["manifest_sha256"])
+        args = ["--reviewer", "owner", "--sha", sent["sha256"], "--note", "synthetic test"]
+        self.assertIn("--manifest", runcli(run, "review", "pass", *args, ok=False))
+        w.revise(run, "pressure", w.read(base/"fixtures/repair.json"), "TEST")
+        two = w.render(run, "pressure")
+        self.assertEqual(one["sha256"], two["sha256"])
+        self.assertNotEqual(one["manifest_sha256"], two["manifest_sha256"])
+        for decision in ("pass", "revise"):
+            message = runcli(run, "review", decision, *args, "--manifest", sent["manifest_sha256"],
+                             "--shot", "pressure", ok=False)
+            self.assertIn("当前播放文件", message)
+        self.assertFalse((run/"review.json").exists())
+
+        # Old CLI could stamp today's matching manifest onto yesterday's answer.
+        w.save(run/"review.json", dict(preview_sha256=two["sha256"], manifest_sha256=two["manifest_sha256"],
+                                       decision="pass", reviewer="owner", note="legacy synthetic approval"))
+        self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+        with self.assertRaisesRegex(ValueError, "Promote blocked"):
+            studio.cmd_promote(run.parent/"episode", run)
+        result = runcli(run, "review", "pass", *args, "--manifest", two["manifest_sha256"])
+        self.assertEqual(result["stage"], "READY_FOR_ART_AND_FULL_PLAN")
+        current = (run/"review.json").read_bytes()
+        self.assertIn("当前播放文件", runcli(run, "review", "revise", *args, "--shot", "pressure",
+                                         "--manifest", one["manifest_sha256"], ok=False))
+        self.assertEqual((run/"review.json").read_bytes(), current)
+
+        # Even without a revision bump, a different source invalidates a pending review.
+        (run/"src/pressure.tsx").write_bytes(b"another implementation")
+        three = w.render(run, "pressure")
+        self.assertEqual(two["revision"], three["revision"])
+        self.assertEqual(two["sha256"], three["sha256"])
+        self.assertNotEqual(two["manifest_sha256"], three["manifest_sha256"])
+        self.assertIn("当前播放文件", runcli(run, "review", "pass", *args,
+                                         "--manifest", two["manifest_sha256"], ok=False))
+        self.assertEqual(runcli(run, "next")["stage"], "REVIEW")
+
+    def test_handoff_preserves_the_reviewed_cut_and_isolates_rework(self):
+        import production
+        import studio
+
+        run = self.run_dir
+        proj = run.parent / "正式 工程"
+        raw = w.render(run, None)
+        self.assertIn("本人", runcli(run, "handoff", str(proj), ok=False))
+        w.review(run, "pass", "owner", raw["sha256"], "synthetic approval for temporary test",
+                 manifest=raw["manifest_sha256"])
+        studio.cmd_promote(proj, run)
+        episode = (proj/"episode.json").read_bytes()
+        edits = run.parent / "改剪.json"
+        w.save(edits, {"opening":{"out":58}, "pressure":{"in":5,"out":87,"events":{"press":8}},
+                       "release":{"remake":"放手前短暂停顿", "events":{"lift":2}}})
+        with patch.object(production, "count_frames", side_effect=[60,90]):
+            result = w.handoff(run, proj, edit=edits)
+        root = Path(result["workspace"])
+        self.assertEqual(result["shots"], {"opening":"reuse", "pressure":"reuse", "release":"ready"})
+        self.assertEqual(result["frames"], 230)
+        self.assertEqual(result["events"], {"press":61/30, "lift":142/30})
+        self.assertEqual((proj/"episode.json").read_bytes(), episode)
+        self.assertFalse((proj/".production/jobs.sqlite3").exists())
+        self.assertFalse((root/"takes/release.mp4").exists())
+        self.assertFalse((root/"review.json").exists())
+        self.assertTrue(result["needs_visual_review"])
+        first, pressure, last = production.plan(root)["shots"]
+        self.assertEqual(pressure["media"]["start"], 5)
+        self.assertEqual(pressure["media"]["stop_exclusive"], 87)
+        self.assertIn("白折线", pressure["request"]["prompt"])
+        self.assertIn("放手前短暂停顿", last["request"]["prompt"])
+        self.assertEqual(last["request"]["shot"]["local_events"], [{"frame":2, "name":"lift"}])
+        with self.assertRaisesRegex(ValueError, "同名"):
+            w.handoff(run, proj)
+        (root/"src/pressure.tsx").write_bytes(b"revised")
+        self.assertEqual([s["status"] for s in production.plan(root)["shots"]], ["reuse","ready","ready"])
+
+    def test_handoff_refuses_stale_approvals_and_partial_imports(self):
+        import production
+        import studio
+
+        run, proj = self.run_dir, self.run_dir.parent / "production"
+        raw = w.render(run, None)
+        w.review(run, "pass", "owner", raw["sha256"], "synthetic approval for temporary test",
+                 manifest=raw["manifest_sha256"])
+        studio.cmd_promote(proj, run)
+        edits = run.parent / "edit.json"
+        for item in [{"ghost":{}}, {"opening":{"out":61}}, {"pressure":{"in":True}},
+                     {"opening":{"out":59, "events":{"click":59}}},
+                     {"opening":{"events":{"click":0}}, "pressure":{"events":{"click":0}}}]:
+            w.save(edits, item)
+            with self.assertRaises(ValueError):
+                w.handoff(run, proj, edit=edits)
+        with patch.object(production, "count_frames", side_effect=[60, 91]):
+            with self.assertRaisesRegex(ValueError, "实际帧数"):
+                w.handoff(run, proj)
+        self.assertFalse(list((proj/".production").iterdir()))
+        (proj/"src/roughcut_shots/opening.tsx").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "批准版本"):
+            w.handoff(run, proj)
+        (run/"src/opening.tsx").write_bytes(b"changed")
+        self.assertIn("本人", runcli(run, "handoff", str(proj), ok=False))
+        self.assertFalse((proj/".production/animatic").exists())
 
     def test_legacy_cache_requires_reassembly_and_fresh_review(self):
         run = self.run_dir
@@ -236,8 +342,9 @@ def exercise_render(run, fix):
     assert first["rendered"] == pending
     assert first["frames"]==240 and first["changed"]==["opening","pressure","release"]
     assert runcli(run,"next")["stage"]=="REVIEW"
-    assert "工程夹具" in runcli(run,"review","pass","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","TEST - not actual approval",ok=False)
-    f=runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","工程回归：压痕对比不明，只动压力镜","--shot","pressure")
+    sent = ("--reviewer", "engineering-fixture", "--sha", first["sha256"], "--manifest", first["manifest_sha256"])
+    assert "工程夹具" in runcli(run, "review", "pass", *sent, "--note", "TEST - not actual approval", ok=False)
+    f = runcli(run, "review", "revise", *sent, "--note", "工程回归：压痕对比不明，只动压力镜", "--shot", "pressure")
     assert f["stage"]=="REPAIR_SHOT"
     assert runcli(run,"revise","pressure",str(fix/"repair.json"),"--reason","工程回归：让接触点更清晰")["revision"]==2
     assert runcli(run,"next")["stage"]=="RENDER_REVISED_SHOT"
@@ -247,7 +354,7 @@ def exercise_render(run, fix):
     assert first["shots"]["opening"]==second["shots"]["opening"]
     assert first["shots"]["release"]==second["shots"]["release"]
     assert first["sha256"]!=second["sha256"]
-    assert "当前播放文件" in runcli(run,"review","revise","--reviewer","engineering-fixture","--sha",first["sha256"],"--note","stale","--shot","pressure",ok=False)
+    assert "当前播放文件" in runcli(run, "review", "revise", *sent, "--note", "stale", "--shot", "pressure", ok=False)
     assert runcli(run,"next")["stage"]=="REVIEW"
     print(json.dumps({"engineering_fixture":True,"first_rendered":pending,"preview_seconds":8,"frames":240,"first":first["file"],"revised":second["file"],"rerendered":second["changed"],"unchanged_verified":["opening","release"],"old_review_invalidated":True,"visual_authorization":"none"},ensure_ascii=False,indent=2))
 

@@ -28,6 +28,12 @@ def fingerprint(value) -> str:
     return hashlib.sha256(encoded(value)).hexdigest()
 
 
+def review_binding(sha: str, manifest: str) -> dict:
+    # Earlier writers inferred the manifest *when receiving* a reply. Such
+    # a record cannot establish which revision the reviewer actually saw.
+    return {"review_schema": "vibe-review/2", "preview_sha256": sha, "manifest_sha256": manifest}
+
+
 def slug(value) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value))
 
@@ -113,8 +119,7 @@ class PreviewPlan:
     def review_key(self) -> dict:
         # Same encoded bytes can result from different sources or revisions.
         # Exclude the last render's diagnostic "changed" list from the binding.
-        return {"preview_sha256": self.previous["sha256"],
-                "manifest_sha256": fingerprint(self.manifest(self.cached))}
+        return review_binding(self.previous["sha256"], fingerprint(self.manifest(self.cached)))
 
     def reviewed(self, review: dict) -> bool:
         return (self.current and isinstance(review, dict)

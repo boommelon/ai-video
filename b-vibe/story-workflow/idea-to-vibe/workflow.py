@@ -13,7 +13,8 @@ STORY = BASE.parent
 sys.path.insert(0, str(STORY))
 from story_gate import audit as story_audit
 sys.path.insert(0, str(PROJECT / "_lib"))
-from vibe_preview import digest, encoded, inspect_run, read, slug
+from vibe_bridge import handoff
+from vibe_preview import digest, encoded, fingerprint, inspect_run, read, review_binding, slug
 
 def now():
     return datetime.now(timezone.utc)
@@ -69,13 +70,15 @@ def next_step(run):
                 "reuse_shots":list(state.cached), "missing_tools":missing_tools(bool(state.pending))}
 
     rev = read(run/"review.json") if (run/"review.json").is_file() else {}
+    snapshot = dict(file=state.previous["file"], sha256=state.previous["sha256"],
+                    manifest_sha256=state.review_key()["manifest_sha256"])
     if state.approved(rev):
-        return {"stage":"READY_FOR_ART_AND_FULL_PLAN","next":"沿用 Remotion 与 audit_v3 做美术和完整制作；不是发布授权。"}
+        return {**snapshot, "stage":"READY_FOR_ART_AND_FULL_PLAN",
+                "next":"用 Studio promote 建工程，按需用 handoff 接入逐镜剪辑。正式制作仍需审片。"}
     if state.reviewed(rev) and rev.get("decision") == "revise":
-        return {"stage":"REPAIR_SHOT","next":rev["note"],"shot":rev["shot"]}
-    return {"stage":"REVIEW", "mode":b["mode"], "request":b["request"],
-            "file":state.previous["file"], "sha256":state.previous["sha256"],
-            "next":"请所有者审当前版本，记录真实反馈。旧版批准不会转移。"}
+        return {**snapshot, "stage":"REPAIR_SHOT","next":rev["note"],"shot":rev["shot"]}
+    return {**snapshot, "stage":"REVIEW", "mode":b["mode"], "request":b["request"],
+            "next":"请所有者审当前版本，保留送审时的 sha256 和 manifest_sha256，随真实反馈一起提交。"}
 
 def trend_modules():
     lib = str(PROJECT / "_lib")
@@ -310,22 +313,26 @@ def render(run, one):
         preview.replace(final)
     prior = state.previous.get("shots")
     prior = prior if isinstance(prior, dict) else {}
-    rec = {**state.manifest(shots), "file":final.relative_to(run).as_posix(), "sha256":sha,
+    manifest = state.manifest(shots)
+    rec = {**manifest, "manifest_sha256":fingerprint(manifest),
+           "file":final.relative_to(run).as_posix(), "sha256":sha,
            "changed":[n for n in shots if shots[n] != prior.get(n)], "rendered":todo}
     save(run/"preview.json", rec)
     return rec
 
 
-def review(run, decision, reviewer, sha, note, shot=None):
+def review(run, decision, reviewer, sha, note, shot=None, *, manifest):
     state = inspect_run(run)
-    require(state.current and sha == state.previous["sha256"], "反馈必须绑定当前播放文件及分镜版本，请先用 next 核对")
+    feedback = review_binding(sha, manifest)
+    require(state.reviewed(feedback),
+            "反馈必须绑定当前播放文件及分镜版本，请重新送审，勿给旧反馈补填新版摘要")
     require(string(reviewer) and string(note),"必须记录真实审片者及反馈")
     require(reviewers_ok(reviewer,decision,run),"工程夹具或自动评审不能放行美术制作")
     if decision=="revise":
         require(shot in state.shots,"退回必须定位一镜")
     dest=run/"review.json"
     if dest.is_file(): save(run/"history"/("review-"+now().strftime("%Y%m%dT%H%M%S%f")+".json"),read(dest))
-    save(dest,{**state.review_key(),"decision":decision,"reviewer":reviewer,"note":note,"shot":shot,"at":now().isoformat()})
+    save(dest,{**feedback,"decision":decision,"reviewer":reviewer,"note":note,"shot":shot,"at":now().isoformat()})
     return next_step(run)
 def reviewers_ok(who,decision,run):
     return decision=="revise" or (who == "owner" and read(run/"selected.json")["by"]=="owner")
@@ -345,9 +352,19 @@ def main():
     for name in ["propose","plan"]:
         t=sub.add_parser(name);t.add_argument("input")
     t=sub.add_parser("choose");t.add_argument("id");t.add_argument("--by",choices=["owner","engineering-fixture"],required=True)
+    transfer = sub.add_parser("handoff", help="Transfer approved draft shots into an offline production cut")
+    transfer.add_argument("project", type=Path, help="Episode directory created by Studio promote")
+    transfer.add_argument("--name", default="animatic", help="New offline cut under project/.production/")
+    transfer.add_argument("--edit", type=Path, help="JSON keyed by shot ID, using original shot-local frames")
     t=sub.add_parser("render");t.add_argument("--shot")
     t=sub.add_parser("revise");t.add_argument("shot");t.add_argument("input");t.add_argument("--reason",required=True)
-    t=sub.add_parser("review");t.add_argument("decision",choices=["pass","revise"]);t.add_argument("--reviewer",choices=["owner","engineering-fixture"],required=True);t.add_argument("--sha",required=True);t.add_argument("--note",required=True);t.add_argument("--shot")
+    t = sub.add_parser("review")
+    t.add_argument("decision", choices=["pass","revise"])
+    t.add_argument("--reviewer", choices=["owner","engineering-fixture"], required=True)
+    t.add_argument("--sha", required=True, help="sha256 saved when sending the draft for review")
+    t.add_argument("--manifest", required=True, help="manifest_sha256 from that same review request")
+    t.add_argument("--note", required=True)
+    t.add_argument("--shot")
     a=p.parse_args()
     try:
         run=Path(a.run).resolve() if a.cmd=="init" else open_run(a.run)
@@ -356,11 +373,12 @@ def main():
             "init":lambda:brief_init(run,a.text,a.mode),"next":lambda:next_step(run),
             "propose":lambda:propose(run,read(Path(a.input))),"choose":lambda:choose(run,a.id,a.by),
             "plan":lambda:plan(run,read(Path(a.input))),"render":lambda:render(run,a.shot),
+            "handoff":lambda:handoff(run, a.project, name=a.name, edit=a.edit),
             "revise":lambda:revise(run,a.shot,read(Path(a.input)),a.reason),
-            "review":lambda:review(run,a.decision,a.reviewer,a.sha,a.note,a.shot),
+            "review":lambda:review(run,a.decision,a.reviewer,a.sha,a.note,a.shot,manifest=a.manifest),
         }
         print(encoded(handlers[a.cmd]()).decode(),end="")
-    except (ValueError,OSError,KeyError,TypeError,AttributeError,subprocess.TimeoutExpired) as e:
+    except (ValueError,OSError,KeyError,TypeError,AttributeError,RuntimeError,subprocess.TimeoutExpired) as e:
         print(f"BLOCKED: {e}",file=sys.stderr)
         raise SystemExit(2)
 if __name__=="__main__":main()
