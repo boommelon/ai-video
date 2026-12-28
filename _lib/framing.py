@@ -3,6 +3,14 @@ from bisect import bisect_right
 import math
 
 
+def source_edit(board):
+    """Identify the native windows behind a tracked path, independent of later layers."""
+    return dict(fps=board["fps"], shots=[
+        {k: s[k] for k in ("shot_id", "src_clip_id", "src_start_frame", "duration_frames")}
+        for s in board["shots"]
+    ])
+
+
 def _number(value, label):
     if type(value) not in (float, int) or not math.isfinite(value):
         raise ValueError(f"{label} must be a finite number")

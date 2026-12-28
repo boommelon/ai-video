@@ -308,11 +308,13 @@ def add_commands(parser):
     change = p.add_mutually_exclusive_group(required=True)
     change.add_argument("--start", type=int)
     change.add_argument("--reason", choices=sorted(set(REPAIRS) - {"transport"}))
-    for op in ("action-form", "conform", "picture"):
+    for op in ("action-form", "conform", "track", "picture"):
         p = commands.add_parser(op)
         p.add_argument("--out", required=True)
         if op != "action-form":
             p.add_argument("--reviews")
+        if op == "track":
+            p.add_argument("--regions", required=True, help="Shot-local seeds for offline region tracking")
         if op == "picture":
             p.add_argument("--replace", action="store_true")
             p.add_argument("--regions", help="Reframe the accepted cut before compositing post layers")
@@ -322,8 +324,10 @@ def add_commands(parser):
 def camera_path(root, regions, board):
     if not regions:
         return None
-    from framing import plan_framing
+    from framing import plan_framing, source_edit
     spec = read(root, regions)
+    if "source_edit" in spec and spec["source_edit"] != source_edit(board):
+        raise ValueError("stale tracked regions: check seeds and rerun production track")
     end, cuts = 0, []
     for shot in board["shots"]:
         end += shot["duration_frames"]
@@ -366,6 +370,19 @@ def command(root, args):
         with stage_outputs([out]) as staged:
             staged[out].write_bytes(encoded(board))
         return dict(board=args.out)
+    if op == "track":
+        try:
+            from framing_tracking import track_regions
+        except ImportError as exc:
+            raise ValueError(f"install the extended media dependencies for tracking: {exc}") from exc
+        seeds = read(root, args.regions)
+        with stage_outputs([out]) as staged:
+            regions = track_regions(root, board, seeds)
+            if board != conform(root, name, args.reviews) or seeds != read(root, args.regions):
+                raise ValueError("tracking inputs changed during analysis")
+            staged[out].write_bytes(encoded(regions))
+        return dict(regions=args.out, frames=regions["frame_count"], tracks=len(regions["tracks"]),
+                    needs_visual_review=True)
     from production_media import render_picture
     camera = camera_path(root, args.regions, board)
     receipt = out.with_suffix(".picture.json")

@@ -87,3 +87,49 @@ frames = render_picture(board, root, dest, tuple(plan["target"]), framing=plan)
 每条轨迹的首尾关键帧都可见。单个关键帧只出现一帧。四条框边在相邻关键帧之间按帧线性插值，急转或遮挡要补关键帧。主体消失再出现时，用同一 ID 写多段互不重叠的轨迹。跨切镜插值会被拒绝。
 
 `studio.py PROJECT frame-plan regions.json --out views.json` 可以单独求解供 Canvas 使用。传入 `production picture --regions regions.json` 时使用原始框，自动从已选镜头推导切点。若手写了 `cuts`，它必须与整片切点一致。命令和版本规则见[共享制作流程](INFRA.md)。
+
+## 已有原片，给一次框再跟随
+
+同一个标签从左侧移到右侧又回来，首尾框完全相同。只在端点之间插值会漏掉中间的动作。可以让 `production track` 先从原片追踪一处稳定细节，把每次变向转成可编辑的关键框，再由整镜求解器决定是否需要移动镜头。适合讲解里的活动标签、平移的产品或道具。人物转身、拉近和被遮挡时仍应拆段标注。
+
+先按[共享制作流程](INFRA.md)选好各镜原片，安装[扩展依赖](../CONTRIBUTING.md)。以下是两镜工程的 `seeds.json`，按实际镜号与源画面填写。
+
+```json
+{
+  "source": [1600, 900], "target": [1080, 1920],
+  "safe": [0.05, 0.06, 0.85, 0.80], "max_pan": 24,
+  "by_shot": {
+    "a": [
+      {"id":"label", "box":[600,100,820,220], "feature":[615,115,655,155], "radius":48},
+      {"id":"title", "box":[500,720,940,780], "radius":0, "min_height":32}
+    ],
+    "b": [
+      {"id":"label", "frame":2, "box":[80,300,264,420], "feature":[92,312,132,352]}
+    ]
+  }
+}
+```
+
+```sh
+python _lib/studio.py P production track --regions seeds.json --out regions.json
+python _lib/studio.py P frame-plan regions.json --out views.json
+python _lib/studio.py P production picture --regions regions.json --size 1080 1920 --out public/vertical.mp4
+```
+
+结构化动作在 `track` 和 `picture` 两步都要传同一份 `--reviews review.json`。中间一步可省略，也可将输出交给 Canvas。跟踪和重构图均不会领取新的生成任务。
+
+- `by_shot` 为每个镜号写一个列表，无保护要求的镜头写 `[]`。每次切镜后重新标首框。镜内可同时跟随多个主体，沿用 `anchor`、`padding`、`weight` 和 `min_height`。
+- `frame` 从**选中区间**的第 0 帧开始，默认为 0。`end_frame_exclusive` 默认到该镜结束，不含终点。比如镜内 F12–F15 遮挡，可将前段终点设为 12，使用相同 id 从 F16 另起一段。空档不承诺保留主体。
+- `box` 是该段第一帧要完整保留的框。`feature` 是框内随主体一起移动的图案，默认整个框。两者都用**原图整数像素边界**。优先选有辨识度的小图案，避开背景或重复纹理。框随图案等量平移，宽高固定。
+- `radius` 为相对上一帧的每轴搜索半径，默认取源长边的 4% 四舍五入、至少 8 像素。0 表示该框固定。搜索半径控制能追多快，`max_pan` 控制镜头能移多快。大模板与大半径会增加耗时和内存。
+- 输出使用**全片帧号**。匀速段保留首尾，转折处保留关键框。可直接编辑 `tracks` 再求解。`source_edit` 绑定帧率、镜序、镜号、原片摘要、入点和长度，`production picture` 会拦截错版。改剪点后先核对起始框，再输出到新文件。单独的 `frame-plan` 没有原片信息，只计算几何。
+
+### 如何判断是否跟丢
+
+借鉴 [Premiere 的可编辑路径](https://helpx.adobe.com/uk/premiere/desktop/add-video-effects/commonly-used-effects/add-auto-reframe-effect-to-a-clip.html)以及 [Kalal 等人的前后向一致性检验](https://dspace.cvut.cz/bitstream/handle/10467/9553/2010-forward-backward-error-automatic-detection-of-tracking-failures.pdf)。本地通过 [SciPy 互相关](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlate.html)计算[模板平方差](https://docs.opencv.org/4.x/de/da9/tutorial_template_matching.html)。每帧和起始图案匹配，再用新位置的画面回查上一帧。镜内不更新模板，以减少累积漂移。
+
+8 位 RGB 均方根误差超过 24、最优和次优差距小于 1、反查任一轴偏移超过 1 像素或保护框出界时，命令报镜内、原片和全片帧号并停止，不写残缺轨迹。这些阈值是工程选择，不代表识别准确率。相似图案交叉或目标移出搜索范围仍可能跟错。应复看转向、遮挡与切点，必要时换细节或手改关键框。
+
+![第一镜同帧对照，首尾插值在 F4 丢失白色标记，局部跟踪保留标记](framing-comparison.png)
+
+运行 `python _lib/test_framing_tracking.py` 复现。临时标记在两镜内往返，160×90 转 90×160。仅用首尾框时，第一镜 F4 解码后红通道大于 180 的像素数为 0。给每镜一个初始框后，生成 6 个关键框，14 帧中每帧都超过 300 个亮像素。两个版本共用两次领取。该测试检验标记是否入画，不能评价人物识别或观感。
