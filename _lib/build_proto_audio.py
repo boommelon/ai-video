@@ -12,10 +12,10 @@ import os
 import subprocess
 import sys
 import numpy as np
-import soundfile as sf
-
 import pathlib
-import shutil
+
+from dialogue_duck import background_gain
+from media_tools import find_ffmpeg, stage_outputs
 
 _HERE = pathlib.Path(__file__).resolve().parent
 TOOLS_DIR = next(
@@ -23,35 +23,42 @@ TOOLS_DIR = next(
     os.path.expanduser("~/assistant-home/work/video-ops/tools"),
 )
 sys.path.insert(0, TOOLS_DIR)
-import align_zh  # noqa: E402
-import voice_metrics as VM  # noqa: E402
-
-FF = (
-    os.environ.get("FFMPEG")
-    or next((p for p in (os.path.expanduser("~/bin/ffmpeg"), "/home/runner/bin/ffmpeg", shutil.which("ffmpeg")) if p and os.path.isfile(p)), "ffmpeg")
-)
+FF = find_ffmpeg()
 SR_VOICE = 24000
 SR_MIX = 48000
 
 
+def _decode(path, rate, channels):
+    if not pathlib.Path(path).is_file():
+        raise FileNotFoundError(path)
+    raw = subprocess.check_output(
+        [FF, "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:a:0",
+         "-ac", str(channels), "-ar", str(rate), "-f", "f32le", "-"])
+    audio = np.frombuffer(raw, dtype="<f4")
+    if not len(audio) or not np.isfinite(audio).all():
+        raise ValueError(f"Missing or invalid audio: {path}")
+    return audio if channels == 1 else audio.reshape(-1, channels)
+
+
 def load_24k(path):
+    import soundfile as sf
+
     y, sr = sf.read(path, dtype="float32")
     if y.ndim > 1:
         y = y.mean(axis=1)
-    if sr != SR_VOICE:
-        tmp = path + ".24k.wav"
-        subprocess.run([FF, "-y", "-loglevel", "error", "-i", path, "-ac", "1", "-ar", str(SR_VOICE), tmp], check=True)
-        y, _ = sf.read(tmp, dtype="float32")
-        os.remove(tmp)
-    return y
+    return y if sr == SR_VOICE else _decode(path, SR_VOICE, 1)
 
 
 def load_48k_stereo(path):
-    tmp = path + ".48s.wav"
-    subprocess.run([FF, "-y", "-loglevel", "error", "-i", path, "-ac", "2", "-ar", str(SR_MIX), tmp], check=True)
-    y, _ = sf.read(tmp, dtype="float32")
-    os.remove(tmp)
-    return y
+    return _decode(path, SR_MIX, 2)
+
+
+def _float_wav(path, audio, rate):
+    channels = 1 if audio.ndim == 1 else audio.shape[1]
+    subprocess.run(
+        [FF, "-nostdin", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(rate),
+         "-ac", str(channels), "-i", "-", "-c:a", "pcm_f32le", path],
+        input=audio.astype("<f4", copy=False).tobytes(), check=True)
 
 
 def clean_chunk(y, sr=SR_VOICE, pause_policy=None):
@@ -66,6 +73,7 @@ def clean_chunk(y, sr=SR_VOICE, pause_policy=None):
     max_gap = float(pol.get("max_gap", 0.16 if mode == "legacy" else 1.25))
 
     y16 = np.interp(np.linspace(0, len(y) - 1, int(len(y) * 16000 / sr)), np.arange(len(y)), y).astype(np.float32)
+    import voice_metrics as VM
     runs, _, _ = VM.speech_runs(y16)
     if not runs:
         return y
@@ -101,6 +109,7 @@ def audio_cfg_from_recipe(recipe):
         "bpm": float(ad.get("bpm", 96.0)),
         "bgm_gain_db": float(ad.get("bgm_gain_db", -26.0)),
         "duck_depth": float(ad.get("duck_depth", 0.70)),
+        "ducking": ad.get("ducking", {}),
         "sfx_paradigm": ad.get("sfx_paradigm", "ui_pop"),
         "pause_policy": vc.get("pause_policy", {"mode": "adaptive"}),
     }
@@ -234,19 +243,10 @@ def synthesize_mix(
     db = lambda x: 10.0 ** (x / 20.0)
     bank = _build_foley_bank(rng)
 
-    if voice_path and os.path.exists(voice_path):
-        tmp_v = out_path + ".v48.wav"
-        subprocess.run([FF, "-y", "-loglevel", "error", "-i", voice_path, "-ac", "1", "-ar", str(SR_MIX), tmp_v], check=True)
-        v48, _ = sf.read(tmp_v, dtype="float32")
-        os.remove(tmp_v)
+    if voice_path:
+        v48 = _decode(voice_path, SR_MIX, 1)
         v48 = np.pad(v48, (0, max(0, n - len(v48))))[:n]
-        hop = 480
-        nf = n // hop
-        v_rms = np.sqrt((v48[: nf * hop].reshape(nf, hop) ** 2).mean(axis=1) + 1e-10)
-        talking = np.interp(np.arange(n), np.arange(nf) * hop + hop // 2, (v_rms > 0.015).astype(np.float32))
-        k = np.ones(int(0.11 * SR_MIX), dtype=np.float32)
-        k /= k.sum()
-        duck_gain = 1.0 - duck_depth * np.clip(np.convolve(talking, k, mode="same"), 0, 1)
+        duck_gain = background_gain(n, SR_MIX, voice=v48, depth=duck_depth, **cfg.get("ducking", {}))
     else:
         v48 = np.zeros(n, dtype=np.float32)
         duck_gain = np.ones(n, dtype=np.float32)
@@ -254,7 +254,7 @@ def synthesize_mix(
     bed = np.zeros((n, 2), dtype=np.float32)
     step_s = 60.0 / max(40.0, bpm)
 
-    if bgm_wav and os.path.exists(bgm_wav):
+    if bgm_wav:
         b48 = load_48k_stereo(bgm_wav)
         if len(b48) < n:
             reps = int(np.ceil(n / len(b48)))
@@ -396,28 +396,42 @@ def synthesize_mix(
     bed *= duck_gain[:, None]
     mix = bed + sfx + np.stack([v48 * db(-1.0), v48 * db(-1.0)], axis=1)
 
+    master = pathlib.Path(out_path)
+    tracks = {}
     if stem_dir is not None:
         folder = pathlib.Path(stem_dir)
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, track in (("voice", v48 * db(-1.0)), ("music", bed), ("sfx", sfx)):
-            sf.write(folder / f"{name}.wav", track, SR_MIX, subtype="FLOAT")
+        tracks = {folder / "voice.wav": v48 * db(-1.0),
+                  folder / "music.wav": bed, folder / "sfx.wav": sfx}
 
-    tmp_m = out_path + ".tmp.wav"
-    pcm = (np.clip(mix, -0.99, 0.99) * 32767).astype("<i2").tobytes()
-    subprocess.run([FF, "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR_MIX), "-ac", "2", "-i", "-", tmp_m], input=pcm, check=True)
+    targets = [master, *tracks]
+    resolved = {path.resolve() for path in targets}
+    if (len(resolved) != len(targets)
+            or any(x and pathlib.Path(x).resolve() in resolved for x in (voice_path, bgm_wav))):
+        raise ValueError("Mix outputs must be distinct from each other and source tracks")
+    if not np.isfinite(mix).all():
+        raise ValueError("Nonfinite mix")
+    with stage_outputs(targets, replace=True) as staged:
+        for dest, track in tracks.items():
+            _float_wav(staged[dest], track, SR_MIX)
+        return _master(staged[master], mix)
 
+
+def _master(out_path, mix):
+    # Keep over-unity samples intact until loudness normalization.
+    tmp_m = out_path.parent / ".scratch" / "mix.wav"
+    tmp_m.parent.mkdir()
+    _float_wav(tmp_m, mix, SR_MIX)
     r = subprocess.run(
         [FF, "-nostdin", "-hide_banner", "-i", tmp_m, "-af", "loudnorm=I=-14:TP=-1.5:LRA=9:print_format=json", "-f", "null", "-"],
-        capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, check=True,
     ).stderr
     m = json.loads(r[r.rindex("{") : r.rindex("}") + 1])
     af = (
         f"loudnorm=I=-14:TP=-1.5:LRA=9:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
         f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,"
-        "alimiter=limit=0.89:level=false"
+        "alimiter=limit=0.89:level=false:latency=1"
     )
     subprocess.run([FF, "-nostdin", "-y", "-loglevel", "error", "-i", tmp_m, "-af", af, "-ar", str(SR_MIX), out_path], check=True, stdin=subprocess.DEVNULL)
-    os.remove(tmp_m)
     measured = subprocess.run(
         [FF, "-nostdin", "-hide_banner", "-i", out_path, "-af",
          "loudnorm=print_format=json", "-f", "null", "-"],
@@ -427,12 +441,20 @@ def synthesize_mix(
     return level if np.isfinite(level) else None
 
 
-def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_sec=0.06, target_dur=None):
-    audio_dir = os.path.join(proj, "audio")
+def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_sec=0.06, target_dur=None,
+                          *, output_dir=None):
+    """Read immutable chunks from the project and optionally stage derived files elsewhere."""
+    audio_dir = os.path.join(proj, "audio") if output_dir is None else os.fspath(output_dir)
     os.makedirs(audio_dir, exist_ok=True)
     if not chunks:
+        if cue_specs:
+            raise RuntimeError("Cue phrase missing: cannot align without speech chunks")
         dur_total = float(target_dur or 22.0)
         return None, dur_total, [], (lambda phrase, fallback: fallback)
+
+    import align_zh
+    import soundfile as sf
+    import voice_metrics as VM
 
     chunks_dir = os.path.join(proj, "audio", "chunks")
     parts = [np.zeros(int(lead_in_sec * SR_VOICE), dtype=np.float32)]
@@ -464,18 +486,22 @@ def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_se
 
     def find_t(phrase, fallback):
         p = "".join(c for c in phrase if align_zh.keep(c))
-        idx = pure_str.find(p)
+        idx = pure_str.find(p) if p else -1
         if idx < 0:
             print(f"WARNING: phrase not found: {phrase}", file=sys.stderr)
             return fallback
         return round(stamps[idx][1], 3)
 
     cues = []
+    # Subtitle cues follow speech order. Independent scene anchors above may
+    # deliberately seek backwards, so they do not share the subtitle cursor.
+    cursor = 0
     for i, (spoken_p, disp, kws) in enumerate(cue_specs):
         p = "".join(c for c in spoken_p if align_zh.keep(c))
-        idx = pure_str.find(p)
+        idx = pure_str.find(p, cursor) if p else -1
         if idx < 0:
-            raise RuntimeError(f"Cue phrase missing: {spoken_p}")
+            raise RuntimeError(f"Cue phrase missing or out of order at c{i+1}: {spoken_p}")
+        cursor = idx + len(p)
         t0 = round(max(0.0, stamps[idx][1] - 0.04), 3)
         t1 = round(stamps[idx + len(p) - 1][2] + 0.14, 3)
         cues.append({"id": f"c{i+1}", "t0": t0, "t1": t1, "text": disp, "keywords": kws})
@@ -485,5 +511,8 @@ def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_se
     if cues:
         cues[0]["t0"] = 0.0
         cues[-1]["t1"] = round(dur_total - 0.08, 3)
+        for cue in cues:
+            if not 0 <= cue["t0"] < cue["t1"] <= dur_total:
+                raise RuntimeError(f"Invalid aligned caption interval: {cue}")
 
     return voice_out, dur_total, cues, find_t
