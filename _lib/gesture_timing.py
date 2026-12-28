@@ -30,6 +30,16 @@ def phase(t, curve):
     return values[i] + (x - i) * (values[i+1] - values[i])
 
 
+def minimum_drawings(n, pins, max_hold):
+    """A drawing cannot span another pin or be held beyond the limit."""
+    if type(n) is not int or n < 1 or type(max_hold) is not int or max_hold <= 0:
+        raise ValueError("positive frame count and exposure limit required")
+    cuts = sorted({0, n-1, *pins})
+    if not all(type(f) is int and 0 <= f < n for f in cuts):
+        raise ValueError("protected pose outside clip")
+    return 1 + sum((b-a+max_hold-1)//max_hold for a,b in zip(cuts,cuts[1:]))
+
+
 def exposure_keys(points, count, *, pin=(), max_hold=3):
     """Choose exactly count drawings, with the first and last always present.
 
@@ -50,8 +60,11 @@ def exposure_keys(points, count, *, pin=(), max_hold=3):
         if type(f) is not int or not 0 <= f < n:
             raise ValueError(f"invalid protected pose: {f}")
         required.add(f)
-    if count < len(required):
-        raise ValueError(f"need at least {len(required)} drawings for protected poses")
+    minimum = minimum_drawings(n, required, max_hold)
+    if count < minimum:
+        raise ValueError(f"need at least {minimum} drawings for protected poses and exposure limit")
+    if count == n:
+        return list(range(n))
     # Each edge i -> j displays i until j, never across a protected drawing.
     edges = []
     for i, p in enumerate(points):
