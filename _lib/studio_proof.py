@@ -5,9 +5,9 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from action_select_media import inspect_video
+from action_select_media import extract_samples, inspect_video
 from edit_map import compile_edit, normalize_timeline, samples
-from media_tools import find_chrome, find_ffmpeg
+from media_tools import find_chrome
 
 
 def render_stills(project, episode, stills, total, cli, browser_options):
@@ -52,7 +52,6 @@ def sheet(project, episode, output, cli=None, browser_options=()):
         # Seeking by a nominal fps can silently label F9 as F11. Verify
         # the actual presentation clock before sampling the encoded movie.
         actual, _ = inspect_video(video, fps)
-        ff = find_ffmpeg()
         if not actual or total and total != actual:
             raise ValueError(f"QA frame count mismatch: expected {total}, got {actual}")
         total = actual
@@ -65,14 +64,10 @@ def sheet(project, episode, output, cli=None, browser_options=()):
     output.parent.mkdir(parents=True, exist_ok=True)
     stills = [(fr, output.parent/f"qa_{i:02d}_f{fr}.png") for i, fr in enumerate(frames)]
     if decoded:
-        for fr, path in stills:
-            png = subprocess.check_output([
-                ff, "-nostdin", "-v", "error", "-xerror", "-ss", str(fr/fps), "-i", str(video),
-                "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-",
-            ])
-            if not png:
-                raise ValueError(f"Missing QA frame {fr} in {video}")
-            path.write_bytes(png)
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            paths, _ = extract_samples(video, Path(tmp)/"frames", frames, fps=fps)
+            for path, (_, dest) in zip(paths, stills, strict=True):
+                path.replace(dest)
     else:
         stills = render_stills(project, episode, stills, total, cli, browser_options)
         frames = [f for f, _ in stills]

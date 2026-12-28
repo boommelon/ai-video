@@ -55,7 +55,7 @@ def _frame_inputs(spec):
         if not isinstance(keys, list) or not keys:
             raise ValueError(f"tracks[{i}] needs a nonempty keys list")
         subject = {k: v for k, v in track.items() if k != "keys"}
-        previous = -1
+        previous, last_rect = -1, None
         for j, key in enumerate(keys):
             label = f"tracks[{i}].keys[{j}]"
             if not isinstance(key, dict) or set(key) != {"frame", "box"}:
@@ -64,7 +64,7 @@ def _frame_inputs(spec):
             if type(f) is not int or not previous < f < count:
                 raise ValueError(f"{label} needs an increasing in-range frame index")
             rect = _vector(key["box"], 4, f"{label}.box")
-            if previous >= 0:
+            if last_rect is not None:
                 cut = bisect_right(cuts, previous)
                 if cut < len(cuts) and cuts[cut] <= f:
                     raise ValueError(f"{label} crosses cut {cuts[cut]}, split the track")

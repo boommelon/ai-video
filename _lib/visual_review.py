@@ -27,9 +27,11 @@ from PIL import Image, ImageDraw, ImageOps
 
 
 if __package__:
+    from .action_select_media import extract_samples
     from .media_tools import find_ffmpeg as _ffmpeg_bin, stage_outputs
     from .vibe_preview import digest
 else:
+    from action_select_media import extract_samples
     from media_tools import find_ffmpeg as _ffmpeg_bin, stage_outputs
     from vibe_preview import digest
 
@@ -47,8 +49,8 @@ def _extract_frames(mp4: pathlib.Path, n_frames: int, tmp_dir: pathlib.Path) -> 
         raise ValueError(f"not enough decoded frames for {n_frames} samples")
     total = int(counts[-1])
     targets = [round(i*(total-1)/max(1, n_frames-1)) for i in range(n_frames)]
-    images, stamps = _extract_samples(mp4, tmp_dir/"frames", targets)
-    return [(stamp/1e6, _tile(path)) for stamp, path in zip(stamps, images, strict=True)]
+    images, times = extract_samples(mp4, tmp_dir/"frames", targets, edge=640)
+    return [(t, _tile(path)) for t, path in zip(times, images, strict=True)]
 
 
 def _frame_signature(im: Image.Image) -> tuple[np.ndarray, np.ndarray]:
@@ -124,30 +126,8 @@ def _build_contact_sheet(frames: list[tuple[float, Image.Image]], out_jpg: pathl
     canvas.save(out_jpg, quality=88)
 
 
-def _extract_samples(mp4, folder, targets):
-    # Check original presentation times after ordinal selection, never resample.
-    folder.mkdir()
-    expr = "+".join(f"eq(n,{frame})" for frame in targets)
-    graph = f"select='{expr}',settb=AVTB,showinfo,scale=640:640:force_original_aspect_ratio=decrease:flags=area"
-    result = subprocess.run([
-        _ffmpeg_bin(), "-nostdin", "-hide_banner", "-nostats", "-xerror", "-copyts",
-        "-threads", "1", "-i", str(mp4), "-map", "0:v:0", "-vf", graph, "-fps_mode", "passthrough",
-        "-threads", "1", "-frames:v", str(len(targets)), str(folder/"%06d.png"),
-    ], capture_output=True)
-    if result.returncode:
-        raise RuntimeError(result.stderr[-1200:].decode(errors="replace"))
-    stamps = re.findall(rb"showinfo[^\n]+?\bn:\s*\d+\s+pts:\s*(-?\d+)", result.stderr)
-    paths = sorted(folder.glob("*.png"))
-    if len(paths) != len(targets) or len(stamps) != len(targets):
-        raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
-    return paths, [int(stamp) for stamp in stamps]
-
-
 def _extract_action(mp4, folder, targets, fps):
-    paths, stamps = _extract_samples(mp4, folder, targets)
-    for frame, stamp in zip(targets, stamps, strict=True):
-        if abs(int(stamp) / 1e6 - frame / fps) > 0.0001:
-            raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
+    paths, _ = extract_samples(mp4, folder, targets, fps=fps, edge=640)
     return dict(zip(targets, paths, strict=True))
 
 

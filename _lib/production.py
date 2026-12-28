@@ -5,7 +5,6 @@ from collections import defaultdict
 from contextlib import closing, contextmanager
 from copy import deepcopy
 import json
-from pathlib import Path
 import sqlite3
 from uuid import uuid4
 

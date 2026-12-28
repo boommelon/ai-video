@@ -72,6 +72,28 @@ def inspect_video(path, fps, aspect=None, *, size=None):
     return n, tuple(size)
 
 
+def extract_samples(path, folder, targets, *, fps=None, edge=None):
+    """Decode by display ordinal once. Do not reuse a previous PNG on a miss."""
+    folder.mkdir()
+    if not targets or targets != sorted(set(targets)) or any(type(f) is not int or f < 0 for f in targets):
+        raise ValueError("expected increasing nonnegative sample frames")
+    expr = "+".join(f"eq(n,{frame})" for frame in targets)
+    graph = f"select='{expr}',settb=AVTB,showinfo=checksum=0"
+    if edge:
+        graph += f",scale={edge}:{edge}:force_original_aspect_ratio=decrease:flags=area"
+    log = _decode(path, "-vf", graph, "-frames:v", str(len(targets)), str(folder / "%06d.png"))
+    stamps = re.findall(rb"showinfo[^\n]+?\bn:\s*\d+\s+pts:\s*(-?\d+)", log)
+    paths = sorted(folder.glob("*.png"))
+    if len(paths) != len(targets) or len(stamps) != len(targets):
+        raise ValueError(f"missing planned frames: got {len(paths)} of {len(targets)}")
+    times = [int(stamp)/1e6 for stamp in stamps]
+    if fps is not None:
+        for frame, t in zip(targets, times, strict=True):
+            if abs(t - frame/fps) > .0001:
+                raise ValueError(f"F{frame}: presentation time disagrees with shotlist fps or start")
+    return paths, times
+
+
 def source_strip(path, start, stop, beats, sheet, fps):
     """Use the same tile geometry as final visual review. Include both cut edges."""
     if __package__:
@@ -82,11 +104,9 @@ def source_strip(path, start, stop, beats, sheet, fps):
 
     marks = {"in": start, **{k: beats[k] for k in PHASES}, "out": stop - 1}
     targets = sorted(set(marks.values()))
-    expr = "+".join(f"eq(n,{n})" for n in targets)
-    graph = f"select='{expr}',scale=480:480:force_original_aspect_ratio=decrease"
     with TemporaryDirectory() as tmp:
-        _decode(path, "-vf", graph, str(Path(tmp) / "%06d.png"))
-        files = dict(zip(targets, sorted(Path(tmp).glob("*.png")), strict=True))
+        paths, _ = extract_samples(path, Path(tmp)/"frames", targets, fps=fps, edge=480)
+        files = dict(zip(targets, paths, strict=True))
         images, labels = [], []
         for name, n in marks.items():
             with Image.open(files[n]) as im:

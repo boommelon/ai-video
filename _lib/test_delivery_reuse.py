@@ -30,8 +30,8 @@ class Delivery(unittest.TestCase):
             original = sheet.read_bytes()
             with self.assertRaisesRegex(ValueError, 'fps'):
                 studio._make_contact_sheet(root, dict(ep, fps=30), sheet)
-            with patch('studio.subprocess.check_output', return_value=b""):
-                with self.assertRaisesRegex(ValueError, 'Missing QA frame'):
+            with patch('studio_proof.extract_samples', side_effect=ValueError("missing planned frames")):
+                with self.assertRaisesRegex(ValueError, 'missing planned frames'):
                     studio._make_contact_sheet(root, ep, sheet)
             self.assertEqual(sheet.read_bytes(), original)
 

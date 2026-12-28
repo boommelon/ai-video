@@ -13,6 +13,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Recut(unittest.TestCase):
+    def test_keep_every_shot_preserves_clock_and_spoken_lines(self):
+        from captions import webvtt
+
+        paths = sorted(ROOT.glob("0*/src/timeline*.json"))
+        paths += sorted(ROOT.glob("b-vibe/b006-on-the-way/timeline_plan*.json"))
+        paths += sorted(ROOT.glob("b-vibe/b00*/shotlist.json"))
+        self.assertGreaterEqual(len(paths), 20)
+        for path in paths:
+            with self.subTest(path=path):
+                doc = json.loads(path.read_bytes())
+                source = plan(doc)
+                cut = plan(doc, shots=[s["id"] for s in source["shots"]])["timeline"]
+                self.assertEqual(cut["durationFrames"], source["frames"])
+                self.assertEqual(cut["cues"], source["cues"])
+                if source["cues"]:
+                    lines = plan(doc, cues=[row["id"] for row in source["cues"]])
+                    self.assertTrue(webvtt(lines["timeline"]))
+
     def test_word_timed_narration_is_shared_with_studio_and_subtitles(self):
         from captions import webvtt
         from production_spec import from_edit
