@@ -1,17 +1,19 @@
 """Streaming renderer for both Wukong edits. Frame selection lives in cuts.py."""
 
-from contextlib import contextmanager
-from itertools import groupby
 import json
 import math
-from pathlib import Path
 import subprocess
+from contextlib import contextmanager
+from itertools import groupby
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
+from cuts import CONTACT, metadata
 
-from cuts import CONTACT
+# isort: split
+# cuts adds the shared library to sys.path before these imports.
 from audit_v3 import FF
 from canvas_delivery import export_cut
 
@@ -73,7 +75,9 @@ def impact(image, offset, contact=CONTACT):
     return ink
 
 
-def apply_effect(image, span, offset, contact):
+def apply_effect(image, span, offset, contact, *, clean=False):
+    if clean:
+        return image
     if span.name == "contact":
         return impact(image, offset, contact)
     if span.name == "recoil" and offset < 11:
@@ -170,10 +174,11 @@ def decode(samples):
                     yield item, image
 
 
-def thumbnail(image, frame, size=(243, 432)):
+def thumbnail(image, frame, size=(243, 432), *, label=None):
     result = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
+    text = f"F{frame}" if label is None else f"F{frame} {label}"
     for color, width in [((0, 0, 0), 3), ((255, 255, 255), 1)]:
-        cv2.putText(result, f"F{frame}", (6, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, width)
+        cv2.putText(result, text, (6, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, width)
     return result
 
 
@@ -190,23 +195,45 @@ def grid(images, columns, name, cut):
     return dest
 
 
-def compare(cut, contact, prefix, poses=None):
-    """Read S2/S3 only. No sound, master or preview is touched."""
+def compare(cut, contact, prefix, poses=None, *, base=None, clean=False):
+    """Match output frames across edits. Never paint the new source over the old one."""
     hit = cut.cues["contact"]
-    marks = [hit + delta for delta in (-4, -1, 0, 1, 2, 3, 5, 9)]
+    marks = {hit + delta for delta in (-4, -1, 0, 1, 2, 3, 5, 9)}
     if poses:
-        marks = sorted(set(marks).union(*poses.values()))
+        marks.update(i for group in poses.values() for i in group)
+    marks = sorted(marks)
     samples = [s for i, s in enumerate(cut.samples()) if i in marks]
     preflight(cut, samples=samples)
-    before, after = [], []
-    for i, ((span, offset, _), image) in zip(marks, decode(samples), strict=True):
-        before.append(thumbnail(image, i))
-        after.append(thumbnail(apply_effect(image, span, offset, contact), i))
-    # Keep contact sheets readable when more poses are marked.
+    original = []
+    if base is not None:
+        if cut.cues != base.cues or cut.frames != base.frames or cut.fps != base.fps:
+            raise ValueError("versions must share cut points and output clock")
+        original = [s for i, s in enumerate(base.samples()) if i in marks]
+        preflight(base, samples=original)
+
+    # Decode the original samples once, even when we need both processed and
+    # unprocessed rows. Keep only thumbnails between passes.
+    show_middle = clean and [s[2] for s in original] != [s[2] for s in samples]
+    before, middle, after = [], [], []
+    for i, ((span, offset, k), image) in zip(marks, decode(original or samples), strict=True):
+        fx = apply_effect(image, span, offset, contact)
+        if base is None:
+            before.append(thumbnail(image, i))
+            after.append(thumbnail(fx, i))
+        else:
+            before.append(thumbnail(fx, i, label=f"BASE {span.source}:{k}"))
+            if show_middle:
+                middle.append(thumbnail(image, i, label=f"CLEAN {span.source}:{k}"))
+    if base is not None:
+        for i, ((span, offset, k), image) in zip(marks, decode(samples), strict=True):
+            fx = apply_effect(image, span, offset, contact, clean=clean)
+            after.append(thumbnail(fx, i, label=f"NEW {span.source}:{k}"))
+
+    rows = [before, middle, after]
     for i in range(0, len(marks), 8):
         name = prefix + "compare" + (f"_{i // 8 + 1}" if i else "")
-        group = before[i : i + 8]
-        print(grid(group + after[i : i + 8], len(group), name, cut))
+        group = [tile for row in rows for tile in row[i : i + 8]]
+        print(grid(group, min(8, len(marks) - i), name, cut))
 
 
 def review(master, cut, prefix):
@@ -243,7 +270,7 @@ def review(master, cut, prefix):
     grid(near, 4, prefix + "impact_zoom", cut)
 
 
-def encode(cut, contact, prefix, mix, folder, poses):
+def encode(cut, contact, prefix, mix, folder, poses, *, base=None, clean=False):
     if not Path(mix).is_file():
         raise FileNotFoundError(mix)
     cv2.setNumThreads(3)
@@ -281,7 +308,7 @@ def encode(cut, contact, prefix, mix, folder, poses):
         ]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
             for (span, offset, _), image in decode(cut.samples()):
-                result = apply_effect(image, span, offset, contact)
+                result = apply_effect(image, span, offset, contact, clean=clean)
                 if result.shape != (SIZE[1], SIZE[0], 3) or result.dtype != np.uint8:
                     raise ValueError(f"invalid BGR24 buffer in {span.name}")
                 proc.stdin.write(result.tobytes())
@@ -299,9 +326,7 @@ def encode(cut, contact, prefix, mix, folder, poses):
             times=[i / cut.fps for i in cut.anchors],
         )
     trace.save_trace(proof / f"{prefix}trace.json")
-    for name, doc in [
-        ("timeline", trace.assert_valid()),
-        ("events", dict(cut.summary(), contact=contact, poses=poses)),
-    ]:
+    events = metadata(cut, contact, prefix, poses, base=base, clean=clean)
+    for name, doc in [("timeline", trace.assert_valid()), ("events", events)]:
         (proof / f"{prefix}{name}.json").write_text(json.dumps(doc, indent=2), encoding="utf-8")
     review(Path(folder) / f"{prefix}master.mp4", cut, prefix)

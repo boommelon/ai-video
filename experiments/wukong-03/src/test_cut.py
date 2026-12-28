@@ -1,12 +1,12 @@
 """No media dependencies. Check every sampled frame, not just the duration."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
-from cuts import Cut, Span, plan
+from cuts import Cut, Span, changes, plan, variant
 
 
 class EditTest(unittest.TestCase):
@@ -41,6 +41,38 @@ class EditTest(unittest.TestCase):
         self.assertEqual(cut.locate("raw_s3", 6), [97])
         self.assertEqual(cut.summary()["minimum_frames"]["raw_s3"], 102)
 
+    def test_readable_and_rescue_keep_clock_and_contact(self):
+        for short in (True, False):
+            base = plan(short, hit_source=5)
+            cut, _ = variant(base, readable=True)
+            self.assertEqual(base.summary(), cut.summary())
+            self.assertEqual(cut.locate("raw_s3", 5), base.locate("raw_s3", 5))
+            self.assertEqual(len(changes(base, cut)), 48)
+            for j in range(1, 7):
+                self.assertEqual(cut.locate("raw_s3", 5 + j), [cut.cues["recoil"] + j - 1])
+            self.assertEqual(cut.locate("raw_s3", 101), [cut.cues["resolve"] - 1])
+            forced, _ = variant(base, readable=True, rescue=[("raw_s3", 12)])
+            self.assertEqual(forced.locate("raw_s3", 12), [cut.cues["recoil"] + 6])
+            self.assertEqual(forced.locate("raw_s3", 11), [cut.cues["recoil"] + 5])
+            self.assertEqual(forced.summary(), base.summary())
+
+    def test_rescue_reports_other_poses_displaced(self):
+        cmd = [sys.executable, "-S", str(Path(__file__).with_name("short.py")), "--plan"]
+        rescue = ["--rescue", "raw_s4", "4"]
+        doc = json.loads(subprocess.check_output(cmd + rescue))
+        self.assertEqual(doc["prefix"], "short_rescue_")
+        self.assertEqual(doc["gained"], [["raw_s4", 4], ["raw_s4", 6]])
+        self.assertEqual(doc["lost"], [["raw_s4", 5], ["raw_s4", 7]])
+        self.assertEqual([x["frame"] for x in doc["changes"]], [166, 167])
+        self.assertEqual(doc["poses"]["raw_s4 F4"], [166])
+        # --keep is a strict assertion. To influence selection use --rescue for both.
+        proc = subprocess.run(cmd + rescue + ["--keep", "raw_s4", "5"], check=False, capture_output=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"raw_s4 F5 is missing", proc.stderr)
+        doc = json.loads(subprocess.check_output(cmd + rescue + ["--rescue", "raw_s4", "5"]))
+        self.assertEqual(doc["poses"]["raw_s4 F5"], [167])
+        self.assertEqual(doc["poses"]["raw_s4 F4"], [166])
+
     def test_invalid_edits(self):
         for spans in (
             (),
@@ -64,7 +96,9 @@ class EditTest(unittest.TestCase):
                 ["--hit-source", "-1"],
                 ["--keep", "raw_s3", "999"],
             ):
-                self.assertNotEqual(subprocess.run(cmd + extra, capture_output=True).returncode, 0)
+                self.assertNotEqual(
+                    subprocess.run(cmd + extra, check=False, capture_output=True).returncode, 0
+                )
 
 
 if __name__ == "__main__":

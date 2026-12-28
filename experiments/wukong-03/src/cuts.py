@@ -2,8 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from dataclasses import replace
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "_lib"))
 from action_cut import Cut, Span
@@ -36,6 +37,41 @@ def plan(short=False, *, study=False, hit_source=0):
     )
 
 
+def variant(base, *, readable=False, rescue=()):
+    """Keep cut points, sound cues and source endpoints identical to the base."""
+    pins = list(rescue)
+    if readable:
+        recoil = next(s for s in base.spans if s.name == "recoil")
+        first = recoil.native_head(6)
+        pins.extend((first.source, k) for k in first.sampling[:6])
+        base = replace(base, spans=tuple(first if s == recoil else s for s in base.spans))
+    return base.rescue(pins) if pins else base, pins
+
+
+def changes(base, cut):
+    return [
+        {"frame": i, "source": span.source, "before": a, "after": b}
+        for i, ((span, _, a), (_, _, b)) in enumerate(zip(base.samples(), cut.samples(), strict=True))
+        if a != b
+    ]
+
+
+def metadata(cut, contact, prefix, poses, *, base=None, clean=False):
+    events = dict(cut.summary(), contact=contact, poses=poses)
+    if base is not None:
+        # Show the tradeoff. A preserved pose can displace a different frame.
+        was = {(s.source, k) for s, _, k in base.samples()}
+        now = {(s.source, k) for s, _, k in cut.samples()}
+        events.update(
+            clean_impact=clean,
+            changes=changes(base, cut),
+            prefix=prefix,
+            gained=sorted(now - was),
+            lost=sorted(was - now),
+        )
+    return events
+
+
 def main(short=False):
     parser = argparse.ArgumentParser(description=__doc__)
     task = parser.add_mutually_exclusive_group()
@@ -52,6 +88,24 @@ def main(short=False):
     )
     parser.add_argument("--hit-source", type=int, default=0, help="first contact frame in raw_s3")
     parser.add_argument(
+        "--rescue",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("SOURCE", "FRAME"),
+        help="retime within this shot to keep a skipped pose, repeat for multiple poses",
+    )
+    parser.add_argument(
+        "--clean-impact",
+        action="store_true",
+        help="keep the contact hold but remove ink, punch-in and camera shake",
+    )
+    parser.add_argument(
+        "--readable",
+        action="store_true",
+        help="clean impact and play the first six recoil frames at 1x",
+    )
+    parser.add_argument(
         "--keep",
         nargs=2,
         action="append",
@@ -64,21 +118,35 @@ def main(short=False):
     if not all(0 <= value < 1 for value in args.contact):
         parser.error("contact coordinates must be in [0, 1)")
     try:
-        cut = plan(short, study=args.study, hit_source=args.hit_source)
-        poses = {f"{name} F{int(k)}": cut.locate(name, int(k)) for name, k in args.keep}
+        base = plan(short, study=args.study, hit_source=args.hit_source)
+        cut, pins = variant(
+            base, readable=args.readable, rescue=[(name, int(k)) for name, k in args.rescue]
+        )
+        poses = {f"{name} F{int(k)}": cut.locate(name, int(k)) for name, k in [*pins, *args.keep]}
     except ValueError as exc:
         parser.error(str(exc))
+    clean = args.readable or args.clean_impact
+    prefix = "short_" if short else ""
+    if args.readable:
+        prefix += "readable_"
+    elif clean:
+        prefix += "clean_"
+    if args.rescue:
+        prefix += "rescue_"
+    original = base if clean or args.rescue else None
     if args.plan:
-        print(json.dumps(dict(cut.summary(), contact=args.contact, poses=poses), indent=2))
+        events = metadata(cut, args.contact, prefix, poses, base=original, clean=clean)
+        print(json.dumps(events, indent=2))
         return
+    if original is not None and not args.compare and args.mix is None:
+        parser.error("use --mix with a reviewed WAV for alternate edits, or --compare for a silent sheet")
 
     try:
         import render_cut
     except ModuleNotFoundError as exc:
         parser.error(f"{exc}. Install numpy, scipy, Pillow, imageio-ffmpeg and opencv-python-headless")
-    prefix = "short_" if short else ""
     if args.compare:
-        render_cut.compare(cut, args.contact, prefix, poses)
+        render_cut.compare(cut, args.contact, prefix, poses, base=original, clean=clean)
     else:
         render_cut.preflight(cut)
         if args.mix is None:
@@ -88,4 +156,13 @@ def main(short=False):
             else:
                 from mix import build
             args.mix = build(cut)
-        render_cut.encode(cut, args.contact, prefix, args.mix, "review" if args.study else "out", poses)
+        render_cut.encode(
+            cut,
+            args.contact,
+            prefix,
+            args.mix,
+            "review" if args.study else "out",
+            poses,
+            base=original,
+            clean=clean,
+        )

@@ -1,24 +1,24 @@
 """Tests with generated calibration clips and noise. No historical media needed."""
 
-from contextlib import chdir
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from contextlib import chdir
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import cv2
 import numpy as np
+import render_cut as render
+from cuts import plan
 from scipy.io import wavfile
 
-from cuts import plan
-import render_cut as render
 
-
-def source(path, size="90x160", count=100, rate=24):
+def source(path, size="90x160", count=100, rate=24, flash=None):
+    marker = "" if flash is None else f",drawbox=color=white:t=fill:enable='eq(n,{flash})'"
     subprocess.run(
         [
             render.FF,
@@ -28,7 +28,7 @@ def source(path, size="90x160", count=100, rate=24):
             "-f",
             "lavfi",
             "-i",
-            f"color=color=navy:size={size}:rate={rate},drawbox=10:42:62:8:orange:fill",
+            f"color=color=navy:size={size}:rate={rate},drawbox=10:42:62:8:orange:fill{marker}",
             "-frames:v",
             str(count),
             "-threads",
@@ -50,9 +50,9 @@ class PictureTest(unittest.TestCase):
 
         self.assertFalse(Path("env.npy").exists())
         self.assertEqual(len(drop.envelope(np.zeros(97), 35, 135)), 2)
+        import foley
         import mix
         import rock
-        import foley
 
         def impulse(*_):
             return np.r_[1.0, np.zeros(499)]
@@ -105,6 +105,62 @@ class PictureTest(unittest.TestCase):
         render.compare(plan(), (0.7, 0.3), "")
         self.assertEqual(cv2.imread("proof/compare.jpg").shape[:2], (864, 1944))
         self.assertFalse(Path("out").exists())
+
+    def test_same_output_frame_uses_two_distinct_source_samples(self):
+        source("raw/raw_s2.mp4")
+        source("raw/raw_s3.mp4", count=11, flash=3)
+        source("raw/raw_s4.mp4", count=6, flash=4)
+        cmd = [sys.executable, str(Path(__file__).with_name("short.py"))]
+        subprocess.run(cmd + ["--compare", "--readable", "--rescue", "raw_s4", "4"], check=True)
+        first = cv2.imread("proof/short_readable_rescue_compare.jpg")
+        second = cv2.imread("proof/short_readable_rescue_compare_2.jpg")
+        self.assertEqual(first.shape[:2], (1296, 1944))
+        self.assertEqual(second.shape[:2], (1296, 1215))
+        # F101 is the 8th tile. F166 is the last. Only the new selections are white.
+        for sheet in (first, second):
+            rows = np.vsplit(sheet, 3)
+            for row in rows[:2]:
+                self.assertLess(row[220, -100].mean(), 85)
+            self.assertGreater(rows[-1][220, -100].mean(), 240)
+        # Clean rows remove the ink on F96, even though all versions took source F0.
+        base, clean, new = np.vsplit(first[:, 2 * 243 : 3 * 243], 3)
+        self.assertGreater(cv2.absdiff(base[50:], clean[50:]).mean(), 15)
+        self.assertLess(cv2.absdiff(clean[50:], new[50:]).mean(), 1)
+        self.assertFalse(Path("out").exists())
+
+    @unittest.skipUnless(os.getenv("TEST_FULL_CUT") == "1", "set TEST_FULL_CUT=1 for alternate export")
+    def test_rescued_frames_in_master_and_preview(self):
+        for n in range(1, 5):
+            source(f"raw/raw_s{n}.mp4", flash={3: 3, 4: 4}.get(n))
+        cut = plan(True)
+        pcm = np.random.default_rng(0).normal(0, 0.05, (cut.frames * 2000, 2))
+        start = cut.anchors[0] * 2000
+        pcm[start : start + 480] *= 3
+        wavfile.write("test mix.wav", 48000, pcm.astype("float32"))
+        cmd = [
+            sys.executable,
+            str(Path(__file__).with_name("short.py")),
+            "--readable",
+            "--rescue",
+            "raw_s4",
+            "4",
+        ]
+        doc = json.loads(subprocess.check_output(cmd + ["--plan"]))
+        subprocess.run(cmd + ["--mix", "test mix.wav"], check=True)
+        prefix = doc["prefix"]
+        self.assertEqual(doc, json.loads(Path(f"proof/{prefix}events.json").read_text()))
+        for name in ("master", "preview"):
+            with render.capture(f"out/{prefix}{name}.mp4") as video:
+                flash = []
+                for i in range(cut.frames):
+                    ok, image = video.read()
+                    self.assertTrue(ok)
+                    if image.mean() > 220:
+                        flash.append(i)
+                self.assertEqual(flash, [101, 166])
+                self.assertFalse(video.grab())
+            self.assertFalse(Path(f"out/short_{name}.mp4").exists())
+        print(prefix, json.loads(Path(f"proof/{prefix}levels.json").read_text()))
 
     @unittest.skipUnless(os.getenv("TEST_FULL_CUT") == "1", "set TEST_FULL_CUT=1 for both 1080p exports")
     def test_real_dual_exports(self):
