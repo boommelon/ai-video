@@ -4,6 +4,8 @@
 
 ## 分镜与音频
 
+双人动作可用[动作分镜](../_lib/ACTION_BOARD.md)标注攻方、受方、姿势和画面方向，已有分镜可以不填。用[交锋复盘](ACTION_PRODUCTION.md)里的 02 预演和 03 对照命令分别检查空间和剪辑。
+
 `shotlist_gate.py --init` 输出空白表，`--example` 才填示例。默认不限镜长。未绑定源时间的分镜可用 `fps` 和每镜 `duration_s` 生成按帧对齐的新计划。
 
 ```bash
@@ -20,7 +22,7 @@ py=python
 
 ## 创意定稿后先复用
 
-单片只写画面、动作和混音特有的逻辑。公共能力有缺口时改共享入口并加回归用例。Windows 工作副本保持工程与 `_lib` 相对位置，至少同步 `canvas_delivery.py`、`canvas_audio.py`、`audit_v3.py`。Canvas 再带 `canvas_render.py` 和 `canvas_stage.js`，有源时间映射时带 `timeline_guard.py`。
+单片只写画面、动作和混音特有的逻辑。公共能力有缺口时改共享入口并加回归用例。Windows 工作副本保持工程与 `_lib` 相对位置，至少同步 `canvas_delivery.py`、`canvas_audio.py`、`audit_v3.py`、`media_tools.py`。Canvas 再带 `canvas_render.py` 和 `canvas_stage.js`，有源时间映射时带 `timeline_guard.py`。
 
 | 已有输入 | 使用入口 |
 |---|---|
@@ -28,7 +30,7 @@ py=python
 | 任意渲染器的 1080p 恒帧率画面、48 kHz 双声道 WAV | [export_cut](../_lib/canvas_delivery.py) 同时生成双版、听审 MP3 和测量记录。只需双版用 `export_pair` 或下方命令。 |
 | 接触点与拟音、文字遮挡 | [contact_mix](../_lib/contact_mix.py) 按对象及接触序号混音，[ink_visibility](../_lib/ink_visibility.py) 按图层透明度检查可见性。 |
 
-Windows 例子（帧数、帧率按本片填写，横屏加 `--landscape`）。导出默认保护已有文件，画面直接封装，音频只编码一次。预览和母版共享 AAC。旧版分别编码音频的作品用下方 `audit_v3` 复核。
+Windows 例子（帧数、帧率按本片填写，横屏加 `--landscape`）。导出默认保护已有文件，画面直接封装，音频只编码一次。预览和母版共享 AAC。旧版分别编码音频的作品用下方 `audit_v3` 复核。完整审计还依赖制作端的 `video-ops` 模块。公开版可运行 `canvas_delivery.py check` 复测新双版的时钟、声音和逐帧画面差异，不能据此标记完整审计通过。
 
 ```text
 python _lib/canvas_delivery.py export out/master.mp4 out/preview.mp4 --video picture.mp4 --mix mix.wav --frames 216 --fps 24

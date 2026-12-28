@@ -38,6 +38,9 @@ def test_choices():
 
 def test_audition_cut_in_exported_files():
     """The two-scene fixture has one unambiguous cut. Verify it in decoded media."""
+    if not (LAB.parent / "out/directions/synced/sample_plan.json").is_file():
+        print("[SKIP] exported study not packaged")
+        return
     import av
     import numpy as np
     import audio_anatomy

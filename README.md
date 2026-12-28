@@ -14,7 +14,26 @@ cd ai-video
 python tools/check.py
 ```
 
-检查脚本调用仓库内的五组测试，覆盖项目入口、热点数据解析、剧本审核、工作流和双画面时钟。它只使用 Python 和 Node.js 的标准库，无需安装依赖、登录或下载媒体。最后一组检查会对照 [B008](b-vibe/b008-learn/) 两套画面的 450 帧状态。
+默认运行九组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+
+## 先排一场动作戏
+
+[动漫交锋镜头制作与复盘](docs/ACTION_PRODUCTION.md)整理了观众研究、动画制作案例、生成工具和可复现的对照。下列三条命令可在没有原片、模型或浏览器的环境中试用。
+
+```sh
+python _lib/shotlist_gate.py --action-brief reference/MultiShot_VideoAgent/shotlist_example.json
+python experiments/wukong-02/src/check.py
+python experiments/wukong-03/src/short.py --plan --keep raw_s4 5
+```
+
+依次查看原创三镜交锋的拍摄提示、检查棍尖是否出框和贴掌、查看变速剪辑是否留下指定姿势。生成前的计划与原片核对分别进行。实渲、无特效预演、接触帧和导出复测见上文链接。
+
+## 扩展回归
+
+在独立的 Python 环境安装 `numpy scipy Pillow imageio-ffmpeg opencv-python-headless`，在 `_lib` 目录运行 `npm ci`。然后回到项目根目录。
+
+- `python tools/check.py --extended` 加跑共享模块、实际 FFmpeg 错帧检查和合成素材的冲击特效对照。缺少历史成片、样本或曲库时对应检查会提示跳过。
+- `python tools/check.py --full` 还导出两套 1080×1920 校准片，并用 Remotion 实渲 8 秒粗片、返工其中一镜。预先装好 Chrome 或 Chromium，找不到时用环境变量 `CHROME_PATH` 指向本地可执行文件。需要允许创建目录链接。测试只在临时工作目录制作媒体，保留项目原件。
 
 ## 选一个入口
 
