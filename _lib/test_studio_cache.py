@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -102,8 +103,7 @@ class StudioCacheTest(unittest.TestCase):
                     path.write_bytes(b"new content")
                     with self.assertRaisesRegex(RuntimeError, "need render"):
                         studio.cmd_render(self.proj)
-                    if path != self.sheet:
-                        self.assertEqual(self.status()["next"]["stage"], "render")
+                    self.assertEqual(self.status()["next"]["stage"], "render")
             self.seed()
             ep["fps"] = 24
             studio.write_json(self.proj / "episode.json", ep)
@@ -126,6 +126,94 @@ class StudioCacheTest(unittest.TestCase):
                 component.write_bytes(b"first version")
                 (directory / "package-lock.json").write_text("{}")
                 self.assertNotEqual(src, studio._src_tree_sha(self.proj))
+
+    def render_fixture(self, *, dynamic=False, fail=None):
+        if dynamic:
+            ep = studio.load_episode(self.proj)
+            ep.update(camera=True, width=1920, height=1080, line="A", audit_profile="a_line_16x9")
+            studio.write_json(self.proj / "episode.json", ep)
+            studio.write_json(self.proj / "src/timeline.json", {"durationSec": 1})
+        self.seed()
+        self.still = self.sheet.parent / "qa_00_f1.png"
+        self.source = self.film.with_suffix(".source.mp4")
+        self.edits = self.film.with_suffix(".edl.json")
+        for path in (self.still, self.source, self.edits):
+            path.write_bytes(b"old")
+        files = [self.still, self.source, self.edits, self.film, self.sheet, self.proj / "state.json"]
+        old = {path: path.read_bytes() for path in files}
+
+        def encode(args, **kw):
+            path = Path(args[4])
+            self.assertNotIn(path, old)
+            path.write_bytes(b"source")
+            if fail == "encoder":
+                raise RuntimeError("encoder")
+
+        def camera(source, movie, *args):
+            self.assertEqual(movie.parent, self.film.parent)
+            self.assertNotEqual(movie, self.film)
+            self.assertEqual(source.read_bytes(), b"source")
+            movie.write_bytes(b"camera")
+            movie.with_suffix(".edl.json").write_bytes(b"edits")
+            if fail == "camera":
+                raise RuntimeError("camera")
+
+        def sheet(proj, episode, dest):
+            self.assertEqual(Path(episode["output_mp4"]).read_bytes(), b"camera" if dynamic else b"source")
+            self.assertNotEqual(dest, self.sheet)
+            dest.write_bytes(b"new sheet")
+            (dest.parent / self.still.name).write_bytes(b"new still")
+            self.assertEqual({p: p.read_bytes() for p in old}, old)
+            if fail == "QA":
+                raise RuntimeError("QA")
+            if fail == "inputs changed":
+                (proj / "src/index.ts").write_bytes(b"new inputs")
+            return [1]
+
+        with (
+            patch.object(studio, "_require_render_host"),
+            patch.object(studio, "remotion_cli", return_value="remotion"),
+            patch.object(studio, "browser_options", return_value=[]),
+            patch.object(studio.subprocess, "run", encode),
+            patch.object(studio, "_make_contact_sheet", sheet),
+            patch.dict(sys.modules, camera_engine=SimpleNamespace(render=camera)),
+        ):
+            if fail:
+                with self.assertRaisesRegex(RuntimeError, fail):
+                    studio.cmd_render(self.proj, force=True)
+                self.assertEqual({p: p.read_bytes() for p in old}, old)
+            else:
+                result = studio.cmd_render(self.proj, force=True)
+                self.assertEqual(result["mp4"], str(self.film))
+                self.assertEqual(result["sheet"], str(self.sheet))
+                self.assertEqual(result["mp4_sha"], studio.sha256_file(self.film))
+                self.assertEqual(self.sheet.read_bytes(), b"new sheet")
+                self.assertEqual(self.still.read_bytes(), b"new still")
+                self.assertEqual(studio.cmd_render(self.proj)["status"], "cached")
+        self.assertEqual(set(self.film.parent.glob("*.mp4")), {self.film, self.source})
+        self.assertEqual(list(self.film.parent.glob("*.edl.json")), [self.edits])
+
+    def test_failure_preserves_previous_render_and_all_qa_files(self):
+        for error in ("encoder", "camera", "QA", "inputs changed"):
+            with self.subTest(error=error):
+                self.render_fixture(dynamic=True, fail=error)
+
+    def test_staged_render_does_not_touch_unrelated_camera_outputs(self):
+        self.render_fixture()
+        self.assertEqual(self.film.read_bytes(), b"source")
+        self.assertEqual(self.source.read_bytes(), b"old")
+        self.assertEqual(self.edits.read_bytes(), b"old")
+
+    def test_camera_cache_checks_both_source_and_edit_list(self):
+        self.render_fixture(dynamic=True)
+        self.assertEqual(self.film.read_bytes(), b"camera")
+        self.assertEqual(self.source.read_bytes(), b"source")
+        self.assertEqual(self.edits.read_bytes(), b"edits")
+        for path in (self.source, self.edits):
+            data = path.read_bytes()
+            path.write_bytes(b"changed")
+            self.assertEqual(self.status()["next"]["stage"], "render")
+            path.write_bytes(data)
 
     def test_stills_cannot_approve_a_stale_movie(self):
         self.seed()

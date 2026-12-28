@@ -1,18 +1,17 @@
 """Shared 1080p movie export and verification for Canvas and pre-rendered cuts. No browser or OpenCV needed for rechecks."""
-from fractions import Fraction
-from hashlib import sha256
 import json
-import os
-from pathlib import Path
 import re
 import subprocess
 import wave
-from tempfile import TemporaryDirectory
-
-import numpy as np
+from contextlib import contextmanager
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
 
 import audit_v3 as audit
+import numpy as np
 from canvas_audio import SR
+from media_tools import stage_outputs
 
 
 def require(ok, message):
@@ -53,7 +52,8 @@ def packet_clock(text, n, fps):
             and audio[0][0] in (-1024, 0) and all(dt > 0 for _, dt in audio)
             and all(a+dt == b for (a, dt), (b, _) in zip(audio, audio[1:])), 'audio PTS gap')
     end = sum(audio[-1])
-    require(abs(end/SR-n/fps) < 1/fps, 'audio duration mismatch')
+    # Decoder padding cannot justify a short track. Never admit a full extra frame.
+    require(0 <= end-round(n*SR/fps) < min(1024, SR/fps), 'audio duration mismatch')
     return dict(width=width, height=height, frames=n, fps=fps, audio_seconds=end/SR)
 
 
@@ -229,16 +229,21 @@ def normalize(key, n, fps):
 
 
 def normalize_mix(src, dest, n, fps):
+    samples = round(n*SR/fps)
     try:
         with wave.open(str(src)) as f:
             rate, channels, frames = f.getframerate(), f.getnchannels(), f.getnframes()
+            # A truncated file can still advertise the original WAV data length.
+            if frames >= samples:
+                f.setpos(samples-1)
+                require(len(f.readframes(1)) == channels*f.getsampwidth(), 'truncated WAV data')
     except wave.Error:  # IEEE float WAV used by NumPy/SciPy mixers
         from scipy.io import wavfile
         rate, data = wavfile.read(src, mmap=True)
         frames, channels = data.shape
     require((rate, channels) == (SR, 2), 'expected stereo 48 kHz WAV')
-    samples = round(n*SR/fps)
-    trim = '' if frames == samples else f'apad,atrim=end_sample={samples},'
+    require(frames >= samples, f'short mix: {frames} samples, expected at least {samples}')
+    trim = '' if frames == samples else f'atrim=end_sample={samples},'
     target = trim+'loudnorm=I=-14:TP=-2.6:LRA=9'
     meter = run('-i', src, '-vn', '-af', target+':print_format=json', '-f', 'null', '-')
     stats = json.loads(re.search(rb'{\s*"input_i".*?}', meter.stderr, re.S)[0])
@@ -295,17 +300,16 @@ def stills(base, n, fps, marks, cover):
     return longest
 
 
-def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
+@contextmanager
+def _stage_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
                 budget=18950, copy_audio=False, tolerance_ms=40, reference=None,
-                replace=False, keep_audio=None):
-    """Mux a finished 1080p picture with a WAV or a previously approved AAC stream.
-
-    Stage both outputs until verification succeeds. Return rows indexed by output names.
-    """
+                replace=False, keep_audio=None, extras=()):
+    """Keep the entire delivery private until all checks and sidecars succeed."""
     master, preview = str(master), str(preview)
     targets = [Path(master), Path(preview)]
     if keep_audio:
         targets.append(Path(keep_audio))
+    targets.extend(extras)
     require(n > 0 and fps > 0 and budget > 0, 'invalid duration or bitrate budget')
     require(size in ((540, 960), (960, 540)), 'invalid preview size')
     times = tuple(times)
@@ -314,13 +318,9 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
     outputs = {p.resolve() for p in targets}
     require(len(outputs) == len(targets) and outputs.isdisjoint(sources), 'overlapping files')
     require(len({p.parent.resolve() for p in targets[:2]}) == 1, 'use one output directory')
-    for p in targets:
-        require(not p.is_symlink() and (not p.exists() or (replace and p.is_file())),
-                f'output already exists or unsafe: {p}')
-    folder = targets[0].parent
-    folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder) as d:
-        big, small, audio = [Path(d)/f for f in ('master.mp4','preview.mp4','audio.m4a')]
+    with stage_outputs(targets, replace=replace) as staged:
+        big, small = [staged[p] for p in targets[:2]]
+        audio = staged[Path(keep_audio)] if keep_audio else big.parent/'.mix.m4a'
         if copy_audio:
             run('-i', mix, '-map', '0:a:0', '-c:a', 'copy', audio)
         else:
@@ -337,26 +337,36 @@ def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960
             rate = int(rate*.8)
         rows = verify_pair(big, small, n, fps, times, size=size, tolerance_ms=tolerance_ms,
                            reference=(reference or mix) if times else None)
-        for src, dst in zip((big, small, audio), targets):
-            if replace:
-                src.replace(dst)
-            else:
-                # Exclusive creation even if a concurrent job claimed the name.
-                os.link(src, dst)
-        return {master: rows[big], preview: rows[small]}
+        yield {master: rows[big], preview: rows[small]}, staged
+
+
+def export_pair(video, mix, master, preview, n, fps, times=(), *, size=(540, 960),
+                budget=18950, copy_audio=False, tolerance_ms=40, reference=None,
+                replace=False, keep_audio=None):
+    """Mux a finished 1080p picture with a WAV or an approved AAC stream."""
+    with _stage_pair(video, mix, master, preview, n, fps, times, size=size, budget=budget,
+                     copy_audio=copy_audio, tolerance_ms=tolerance_ms, reference=reference,
+                     replace=replace, keep_audio=keep_audio) as (rows, _):
+        return rows
 
 
 def deliver(key, n, fps, marks, cover, times, *, size=(540, 960), budget=18950, audio=None,
             tolerance_ms=40, reference=None):
     base = 'out/'+key
     master, pre = base+'_master.mp4', base+'.mp4'
-    rows = export_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
-                       size=size, budget=budget, copy_audio=bool(audio), replace=True,
-                       tolerance_ms=tolerance_ms, reference=reference, keep_audio=key+'.m4a')
-    rows[pre]['longest_repeat_frames'] = stills(base, n, fps, marks, cover)
-    run('-i', pre, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', base+'.mp3')
-    Path(base+'_audit.json').write_text(json.dumps(rows, indent=2))
-    return rows
+    listen, report = Path(base+'.mp3'), Path(base+'_audit.json')
+    extras = [Path(base+'_sheet.jpg'), listen, report]
+    if 0 <= round(cover*fps) < n:
+        extras.insert(0, Path(base+'.jpg'))  # B009 uses a separately painted cover.
+    with _stage_pair(key+'_raw.mp4', audio or key+'.wav', master, pre, n, fps, times,
+                     size=size, budget=budget, copy_audio=bool(audio), replace=True,
+                     tolerance_ms=tolerance_ms, reference=reference, keep_audio=key+'.m4a',
+                     extras=extras) as (rows, staged):
+        movie = staged[Path(pre)]
+        rows[pre]['longest_repeat_frames'] = stills(str(movie.with_suffix('')), n, fps, marks, cover)
+        run('-i', movie, '-vn', '-ar', 24000, '-ac', 1, '-b:a', '72k', staged[listen])
+        staged[report].write_text(json.dumps(rows, indent=2))
+        return rows
 
 
 def export_cut(video, mix, n, fps, *, folder='out', prefix='', proof='proof', **options):
@@ -366,24 +376,19 @@ def export_cut(video, mix, n, fps, *, folder='out', prefix='', proof='proof', **
     listen = Path(proof)/(prefix+'final.mp3')
     require(not prefix or Path(prefix).name == prefix, 'invalid cut prefix')
     master, preview = [str(base/(prefix+name+'.mp4')) for name in ('master','preview')]
-    inputs = {Path(p).resolve() for p in (video, mix, options.get('reference')) if p is not None}
-    require(not inputs.intersection({report.resolve(), listen.resolve()}), 'proof overlaps input')
-    for dest in (report, listen):
-        require(not dest.is_symlink() and (not dest.exists() or options.get('replace')),
-                f'proof already exists or unsafe: {dest}')
-    report.parent.mkdir(parents=True, exist_ok=True)
-    rows = export_pair(video, mix, master, preview, n, fps, **options)
-    levels = {}
-    for name, path in [('master', master), ('preview', preview)]:
-        row = rows[path]
-        levels[name] = dict(LUFS=row['lufs'], dBTP=row['tp'], bytes=row['bytes'],
-                            sha256=row['sha256'], frames=n, fps=fps, peaks=row['peaks'])
-        for field in ('matches', 'reference_sha256', 'picture'):
-            if field in row:
-                levels[name][field] = row[field]
-    run('-i', master, '-vn', '-b:a', '160k', listen)
-    report.write_text(json.dumps(levels, indent=2))
-    return rows
+    with _stage_pair(video, mix, master, preview, n, fps, extras=[listen, report],
+                     **options) as (rows, staged):
+        levels = {}
+        for name, path in [('master', master), ('preview', preview)]:
+            row = rows[path]
+            levels[name] = dict(LUFS=row['lufs'], dBTP=row['tp'], bytes=row['bytes'],
+                                sha256=row['sha256'], frames=n, fps=fps, peaks=row['peaks'])
+            for field in ('matches', 'reference_sha256', 'picture'):
+                if field in row:
+                    levels[name][field] = row[field]
+        run('-i', staged[Path(master)], '-vn', '-b:a', '160k', staged[listen])
+        staged[report].write_text(json.dumps(levels, indent=2))
+        return rows
 
 
 def main():

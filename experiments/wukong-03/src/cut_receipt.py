@@ -32,7 +32,7 @@ def source_hashes(cut):
 
 
 def check_mix(cut, mix):
-    # The shared exporter also supports deliberately padded beds. These edits
+    # The shared exporter can trim an overlong track. These edits
     # require an already timed mix so a missing ending cannot turn into silence.
     rate, audio = wavfile.read(mix)
     expected = round(cut.frames * SR / cut.fps)

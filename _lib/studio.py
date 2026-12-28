@@ -40,7 +40,7 @@ NODES = HERE / "node_modules"
 
 sys.path.insert(0, str(HERE))
 import design_genesis as DG  # noqa: E402
-from media_tools import find_chrome  # noqa: E402
+from media_tools import find_chrome, stage_outputs  # noqa: E402
 import narrative_templates as NT  # noqa: E402
 import style_packs as SP  # noqa: E402
 
@@ -92,10 +92,11 @@ def load_state(proj: pathlib.Path) -> dict[str, Any]:
     return {"version": 1, "stages": {}}
 
 
-def save_stage(proj: pathlib.Path, stage: str, record: dict[str, Any]) -> dict[str, Any]:
+def save_stage(proj: pathlib.Path, stage: str, record: dict[str, Any], *,
+               destination: pathlib.Path | None = None) -> dict[str, Any]:
     st = load_state(proj)
     st.setdefault("stages", {})[stage] = {**record, "updated_at": utc_now()}
-    write_json(proj / "state.json", st)
+    write_json(destination or proj / "state.json", st)
     return st
 
 
@@ -800,10 +801,14 @@ def _src_tree_sha(proj: pathlib.Path) -> str:
     return sha256_json([config, files])
 
 
-def _current_render(record, source, video):
-    return (record.get("status") == "done" and not record.get("frames_only")
-            and record.get("src_sha") == source and video.is_file()
-            and record.get("mp4_sha") == sha256_file(video))
+def _current_render(record, source, video, sheet, dynamic):
+    if record.get("status") != "done" or record.get("frames_only") or record.get("src_sha") != source:
+        return False
+    outputs = [(video, "mp4_sha"), (sheet, "sheet_sha")]
+    if dynamic:
+        outputs.extend([(video.with_suffix(".source.mp4"), "source_sha"),
+                        (video.with_suffix(".edl.json"), "edl_sha")])
+    return all(path.is_file() and record.get(key) == sha256_file(path) for path, key in outputs)
 
 
 def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathlib.Path) -> list[int]:
@@ -845,7 +850,7 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
         sample_ts.append(dur * (len(sample_ts) + 0.5) / 9.0)
     frames = [max(0, min(total_f - 1, int(round(t * fps)))) for t in sample_ts[:8]]
 
-    check_dir = proj / "check"
+    check_dir = out_sheet.parent
     check_dir.mkdir(parents=True, exist_ok=True)
     is_vert = int(ep.get("height", 1080)) > int(ep.get("width", 1920))
     cols, rows = (4, 2) if is_vert else (2, 4)
@@ -889,61 +894,93 @@ def _make_contact_sheet(proj: pathlib.Path, ep: dict[str, Any], out_sheet: pathl
     return frames
 
 
+def _render_camera(proj, ep, source, out_mp4, staged):
+    from camera_engine import render
+
+    # The compositor reads footage relative to the output folder. Keep that
+    # lookup intact while giving the new picture and edit list unique names.
+    with tempfile.NamedTemporaryFile(dir=out_mp4.parent, suffix=".mp4", delete=False) as tmp:
+        movie = pathlib.Path(tmp.name)
+    edits = movie.with_suffix(".edl.json")
+    try:
+        if edits.exists() or edits.is_symlink():
+            raise FileExistsError(edits)
+        try:
+            render(source, movie, proj / "src/timeline.json", proj / "audio/char_stamps.json",
+                   proj / ep["camera_sheet"] if ep.get("camera_sheet") else None,
+                   proj / ep["camera_shots"] if ep.get("camera_shots") else None)
+            movie.replace(staged[out_mp4])
+            edits.replace(staged[out_mp4.with_suffix(".edl.json")])
+        finally:
+            edits.unlink(missing_ok=True)
+    finally:
+        movie.unlink(missing_ok=True)
+
+
 def cmd_render(proj: pathlib.Path, frames_only: bool = False, force: bool = False) -> dict[str, Any]:
     ep = load_episode(proj)
     src_sha = _src_tree_sha(proj)
     out_mp4 = proj / ep.get("output_mp4", f"out/{ep['id']}.mp4")
     sheet_name = "frames_sheet" if frames_only else "final_sheet"
     out_sheet = proj / "check" / f"{sheet_name}_{ep['id']}.jpg"
-
+    dynamic = not frames_only and camera_enabled(ep) and (proj / "src/timeline.json").is_file()
     prev = load_state(proj).get("stages", {}).get("render", {})
-    if (not frames_only and not force and _current_render(prev, src_sha, out_mp4)
-            and out_sheet.is_file() and prev.get("sheet_sha") == sha256_file(out_sheet)):
+    if not frames_only and not force and _current_render(prev, src_sha, out_mp4, out_sheet, dynamic):
         return {"stage": "render", "status": "cached", "mp4": str(out_mp4), "sheet": str(out_sheet)}
 
     _require_render_host()
     cli = remotion_cli(proj)
-    out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    if not frames_only:
-        dynamic=camera_enabled(ep) and (proj/'src/timeline.json').is_file()
-        master=out_mp4.with_suffix('.source.mp4') if dynamic else out_mp4
-        log_path = out_mp4.parent / "render.log"
-        with log_path.open("w", encoding="utf-8") as lf:
-            subprocess.run(
-                [
-                    str(cli),
-                    "render",
-                    ep.get("entry", "src/index.ts"),
-                    ep["composition"],
-                    str(master),
-                    "--gl=swangle",
-                    *browser_options(),
-                ],
-                cwd=str(proj),
-                stdout=lf,
-                stderr=subprocess.STDOUT,
-                check=True,
-            )
+    state = proj / "state.json"
+    source = out_mp4.with_suffix(".source.mp4") if dynamic else out_mp4
+    edits = out_mp4.with_suffix(".edl.json")
+    targets = [] if frames_only else [out_mp4]
+    if dynamic:
+        targets.extend([source, edits])
 
+    with stage_outputs([*targets, out_sheet, state], replace=True) as staged:
+        qa_episode = dict(ep, _decoded=not frames_only)
+        if not frames_only:
+            log_path = out_mp4.parent / "render.log"
+            with log_path.open("w", encoding="utf-8") as lf:
+                subprocess.run(
+                    [
+                        str(cli),
+                        "render",
+                        ep.get("entry", "src/index.ts"),
+                        ep["composition"],
+                        str(staged[source]),
+                        "--gl=swangle",
+                        *browser_options(),
+                    ],
+                    cwd=str(proj),
+                    stdout=lf,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                )
+            if dynamic:
+                _render_camera(proj, ep, staged[source], out_mp4, staged)
+            qa_episode["output_mp4"] = str(staged[out_mp4].resolve())
+
+        frames = _make_contact_sheet(proj, qa_episode, staged[out_sheet])
+        receipt = staged.pop(state)  # Publish the state only after the individual QA frames.
+        for still in staged[out_sheet].parent.glob("qa_*.png"):
+            staged[out_sheet.parent / still.name] = still
+        rec = {
+            "status": "done",
+            "frames_only": frames_only,
+            "src_sha": src_sha,
+            "mp4": str(out_mp4) if not frames_only else None,
+            "mp4_sha": sha256_file(staged[out_mp4]) if not frames_only else None,
+            "sheet": str(out_sheet),
+            "sheet_sha": sha256_file(staged[out_sheet]),
+            "qa_frames": frames,
+        }
         if dynamic:
-            from camera_engine import render
-            render(master,out_mp4,proj/'src/timeline.json',proj/'audio/char_stamps.json',
-                   proj/ep['camera_sheet'] if ep.get('camera_sheet') else None,
-                   proj/ep['camera_shots'] if ep.get('camera_shots') else None)
-    frames = _make_contact_sheet(proj, dict(ep, _decoded=not frames_only), out_sheet)
-    if src_sha != _src_tree_sha(proj):
-        raise RuntimeError("Render inputs changed during the run. Run render again.")
-    rec = {
-        "status": "done",
-        "frames_only": frames_only,
-        "src_sha": src_sha,
-        "mp4": str(out_mp4) if not frames_only else None,
-        "mp4_sha": sha256_file(out_mp4) if not frames_only else None,
-        "sheet": str(out_sheet),
-        "sheet_sha": sha256_file(out_sheet),
-        "qa_frames": frames,
-    }
-    save_stage(proj, "render_frames" if frames_only else "render", rec)
+            rec.update(source_sha=sha256_file(staged[source]), edl_sha=sha256_file(staged[edits]))
+        if src_sha != _src_tree_sha(proj):
+            raise RuntimeError("Render inputs changed during the run. Run render again.")
+        save_stage(proj, "render_frames" if frames_only else "render", rec, destination=receipt)
+        staged[state] = receipt
     if not frames_only and out_mp4.is_file():
         preset = (ep.get("style") or {}).get("preset")
         if preset in SP.STYLE_PACKS:
@@ -1248,7 +1285,10 @@ def cmd_status(proj: pathlib.Path) -> dict[str, Any]:
         summary["next"] = {"stage": "audio", "cmd": f'studio.py "{proj}" audio'}
         return summary
     render = st.get("render", {})
-    stale = bool(render.get("src_sha") and not _current_render(render, _src_tree_sha(proj), out_mp4))
+    sheet = proj / "check" / f"final_sheet_{ep['id']}.jpg"
+    dynamic = camera_enabled(ep) and (proj / "src/timeline.json").is_file()
+    stale = bool(render.get("src_sha") and not _current_render(
+        render, _src_tree_sha(proj), out_mp4, sheet, dynamic))
     if stale:
         summary["stages"]["render"] = "stale"
     if stale or not out_mp4.is_file():
