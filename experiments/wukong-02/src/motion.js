@@ -16,4 +16,8 @@ const trace = Array.from({length: stage.beats.frames}, (_, f) => {
   if (inspect) row.occluded = stage.sightlines()
   return row
 })
-process.stdout.write(JSON.stringify(trace));
+if (process.argv.includes('--contacts')) {
+  const {contacts, gap} = require('../../../_lib/contact_track');
+  const report = contacts(trace, row => gap(row.tip, row.palm), 1e-4);
+  process.stdout.write(JSON.stringify(report));
+} else process.stdout.write(JSON.stringify(trace));

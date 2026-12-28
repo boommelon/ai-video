@@ -34,8 +34,12 @@ def main() -> int:
         [py, "_lib/test_trend_radar.py"],
         [py, "_lib/test_studio_cache.py"],
         [py, "_lib/test_action_board.py"],
+        [py, "_lib/test_action_cut.py"],
+        [py, "_lib/test_action_select.py", "Selection"],
+        [py, "experiments/wukong-02/src/test_frame_cache.py"],
         [py, "b-vibe/story-workflow/test_story_gate.py"],
         [py, "b-vibe/story-workflow/idea-to-vibe/test_workflow.py"],
+        [node, "_lib/test_contact_track.js"],
         [node, "b-vibe/b008-learn/verify_clock.js"],
         [py, "experiments/wukong-02/src/test_motion.py"],
         [py, "experiments/wukong-03/src/test_cut.py"],
@@ -51,6 +55,7 @@ def main() -> int:
                 [py, "_lib/test_style_library_v2.py"],
                 [py, "_lib/test_explanation_choices.py"],
                 [py, "experiments/wukong-03/src/test_render_cut.py"],
+                [py, "experiments/wukong-02/src/test_foley.py"],
             ]
         )
         env["TEST_FULL_CUT"] = "1" if args.full else "0"

@@ -52,29 +52,51 @@
 
 **上片前后。** 先看陌生观众能否说清谁格挡、谁反攻、为什么反攻成功。若以后有授权的同平台数据，再按相近时长、流量来源和账号阶段比较开头流失、接触段流失、完播与重播。曝光量、投放和封面差异会干扰比较。本仓库没有这组数据。
 
+## 第二轮的三个制作判断
+
+1. **动作先在空间里成立。** [CG-HOI，CVPR 2024](https://openaccess.thecvf.com/content/CVPR2024/papers/Diller_CG-HOI_Contact-Guided_3D_Human-Object_Interaction_Generation_CVPR_2024_paper.pdf)讨论物体独立运动造成的接触漂移。[传统动画原理的三维应用](https://philipclaude.github.io/csci461f25/papers/Lasseter_1987_Principles_of_traditional_animation.pdf)区分预备、时间安排和后续跟随。02 用刚性棍的同一端点约束双手和掌面，再分别给肩胯、腿、指节和围巾安排相位。这里只移植制作思路，没有训练或复现论文模型。
+2. **哪些画面能分开生成。** [Runway 对多人对话的示范](https://help.runwayml.com/hc/en-us/articles/41748090660499-Creating-Multi-Character-Dialogues-with-Act-Two)让不同演员共享场景底片，分别控制表演后合成。隔开两人的反应近景可以借鉴。兵器交叉时两人共享交点，拆层可能出现穿透或遮挡错误，先核对双方同框、武器归属和交点。参考 [CGWORLD 记录的机位校正](https://cgworld.jp/article/cgw313-kaijyu8-02.html)，用场景中的固定物检查移动摄影。02 的屋檐就是一个能通过投影检查的反例。
+3. **好看、看懂和重播分开记录。** [YouTube 官方对留存高峰的解释](https://support.google.com/youtube/answer/12942217)包含主动回看和因困惑而重看两种情况。短打斗试片先问“第二下是谁发的力”，另记是否愿意再看。保留原话与误读帧，不从市场总量推算本片偏好。平台的长视频开头阈值不适用于 8 秒实验。
+
 ## 02 复测机位与动作
 
-在根目录运行 `python experiments/wukong-02/src/check.py`。Node 直接驱动原场景 192 帧，另可传完整的渲染 JSON。按 1080 像素宽将棍尖的标准化设备坐标换算成横坐标。
+上排是第一轮 `8ac44f7`，下排是本轮。均在真实 Chromium 中以 360×640 逐帧渲染。对照显示构图、末端拖影、接触光斑、身体与群像位置。两排同时改了多项，无法从这张图归因哪项改善了主观感受。
 
-| 帧 | 原版 b327fe1 | 修订 | 含义 |
+![下砸、接触、压掌和反抛四组同帧对照](action-ab.jpg)
+
+| 时刻 | 旧棍尖 X | 新棍尖 X | 要复核的动作 |
 |---|---:|---:|---|
-| F102 | 1.43 | 89.60 | 蓄力 |
-| F103 | −22.90 | 66.23 | 棍尖由出框回到左边缘以内 |
-| F104 | 36.74 | 117.92 | 下砸 |
-| F108 | 798.69 | 798.69 | 首次撞掌 |
+| F84 | 1256.1 | 937.9 | 近景一切入，棍尖应留在画面内 |
+| F103 | 66.2 | 293.7 | 蓄势，接着按真实棍端历史位置带出两条逐渐收细的弧 |
+| F108 | 798.7 | 771.9 | 世界交点仍为 (0,14,0)，短闪给棍身留出口 |
+| F111 | 863.3 | 817.7 | 掌心局部下陷 0.27 场景单位，身体前折，屈肘缓冲 |
+| F119 | 845.5 | 811.0 | 二次发力后掌心 X 达 1.928，随后反推 |
+| F123 | 712.2 | 775.2 | 第一格离掌，威压向门楼传播 |
+| F127 | −30.3 | 430.9 | 镜头抬升越过屋檐，保留反抛姿势 |
+| F131 | −306.8 | 281.2 | 切远之前仍看得见兵器 |
 
-只在 F95–107 调整注视点。5% 留边是这一镜的构图选择。F108–122 还要检查贴掌、压缩和回推，F123–125 要分离。几何投影只能查出框和相对运动，不能判断角色是否被遮住。
+X 按 1080 宽由设备坐标换算。静态图看不出重量、反应时差与音色。F108–122 连续贴掌 15 帧，第一段压缩与第二段抵抗之间留一次卸力。F144、153、162 分别触发三道门楼的破坏和拟音。声音与交付见 [02 实测操作](../experiments/wukong-02/FOLEY.md)。
 
-在独立的可写目录试渲，使用仓库脚本的绝对路径，或从根目录运行以下命令。装好 Playwright、Chromium、Pillow，并提供 FFmpeg 或 imageio-ffmpeg。`--blocking` 沿用原机位和两个动作主体，保留主角自身造型，省去环境和特效。`--png` 避免传帧经过 JPEG，最终 H.264 仍有损。输出写在当前工作目录，重复运行同名任务会覆盖测试文件。
+在根目录运行 `python experiments/wukong-02/src/check.py`，逐帧检查 F84–131 棍尖、头、腰的 5% 留边，手在棍上的位置、压掌和受力。试改时曾发生 F126、127 目标投影合格，实体屋檐挡住相机的情况。现在额外检测从镜头到三个标记的射线。检测覆盖不透明布景，群像、自遮挡、特效仍需实渲复看。旧 JSON 继续按原先范围验收，缺哪些项目会打印出来。
+
+用 `node experiments/wukong-02/src/motion.js --blocking --contacts` 独立从逐帧距离提取接触，应为一个 [108,123) 区间。共享 [contact_track.js](../_lib/contact_track.js) 可测二维或三维的点到点、点到有限线段距离。调用方决定坐标空间和半径。丢失样本会报错，离散采样不推测帧间穿越。屏幕重叠也不能证明三维接触。
+
+在两个空目录分别用两次提交下的脚本运行第一条命令，再用新脚本合并对照。需 Playwright、Chromium、Pillow 10.1+，编码需要 FFmpeg 或 imageio-ffmpeg。命令中的 src 是相应版本 experiments/wukong-02/src 的绝对路径。
 
 ```sh
-python experiments/wukong-02/src/render.py 360 test 103 108 124 --blocking --png
-python experiments/wukong-02/src/render.py 360 test 103 108 124 --png
+python "$src/render.py" 360 test 106 108 111 127 --png
+python "$src/compare.py" /path/to/before /path/to/after compare.png 106 108 111 127
+python "$src/render.py" 360 test 103 108 124 --blocking --png
+python "$src/render.py" 1080 hd --cache frames --png
 ```
+
+`--blocking` 去掉布景、群像和后期，双人动作和机位保留。`--cache` 按脚本、节拍、尺寸、传帧格式、机位、浏览器和 GPU 分开缓存。每一帧的画面与运动数据共用校验值。相同命令重跑时重新编码，只有缺失或损坏的帧重画。缓存需要额外磁盘空间，正式输出仍会替换同名测试文件，请在独立目录运行。
 
 ## 03 用同一帧表剪辑、混音和验收
 
-在 `experiments/wukong-03` 的独立工作副本运行。默认命令保留两套剪辑和本地混音，`--plan` 仅需 Python 标准库。实际解码需 NumPy、OpenCV、Pillow、SciPy 和 FFmpeg。素材应为同一时钟的 24 fps 恒帧率 9:16 视频，预检读取容器报告的帧率、宽高与帧数，不会修正可变帧率。换来源请重新核实标记和裁切。
+[三种剪法及关键姿势救回](../experiments/wukong-03/README.md)可分别测试去掉效果和改变取样的影响。下列示例保留默认剪法。
+
+在 `experiments/wukong-03` 的独立工作副本运行。默认命令保留两套剪辑和本地混音，`--plan` 仅需 Python 标准库。实际解码需 NumPy、OpenCV、Pillow、SciPy 和 FFmpeg。素材应为同一时钟的 24 fps 恒帧率 9:16 视频，预检还要解码核对逐帧时间戳。换来源请重新核实标记和裁切。
 
 ```sh
 python src/finish.py --plan

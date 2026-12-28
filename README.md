@@ -14,7 +14,14 @@ cd ai-video
 python tools/check.py
 ```
 
-默认运行九组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+默认运行十三组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+
+## 第二轮制作工具
+
+- [实际动作对照](docs/ACTION_PRODUCTION.md#02-复测机位与动作)和[无配乐动作声](experiments/wukong-02/FOLEY.md)可用公开代码重现。
+- [镜头选择和连排](_lib/ACTION_BOARD.md#从多个候选剪出一段能接上的交锋)根据人工标记找一组能接起来的候选，保留首尾和接触姿势。
+- [三版对照](experiments/wukong-03/README.md)比较原剪辑、关闭特效、改变速度三种处理。需要自备原片。
+- [Canvas 中断恢复](docs/TECH_TOOLS.md#canvas-中断恢复)核对实际场景和声音来源。历史成片请用原先的 verify 复验。
 
 ## 先排一场动作戏
 
@@ -33,7 +40,7 @@ python experiments/wukong-03/src/short.py --plan --keep raw_s4 5
 在独立的 Python 环境安装 `numpy scipy Pillow imageio-ffmpeg opencv-python-headless`，在 `_lib` 目录运行 `npm ci`。然后回到项目根目录。
 
 - `python tools/check.py --extended` 加跑共享模块、实际 FFmpeg 错帧检查和合成素材的冲击特效对照。缺少历史成片、样本或曲库时对应检查会提示跳过。
-- `python tools/check.py --full` 还导出两套 1080×1920 校准片，并用 Remotion 实渲 8 秒粗片、返工其中一镜。预先装好 Chrome 或 Chromium，找不到时用环境变量 `CHROME_PATH` 指向本地可执行文件。需要允许创建目录链接。测试只在临时工作目录制作媒体，保留项目原件。
+- `python tools/check.py --full` 还导出 02 六个锚点的校准片、03 两个原剪辑和救帧版 1080×1920 校准片，并用 Remotion 实渲 8 秒粗片、返工其中一镜。预先装好 Chrome 或 Chromium，找不到时用环境变量 `CHROME_PATH` 指向本地可执行文件。需要允许创建目录链接。测试只在临时工作目录制作媒体，保留项目原件。
 
 ## 选一个入口
 

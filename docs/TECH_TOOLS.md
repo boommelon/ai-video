@@ -57,3 +57,12 @@ py=python
 有 `episode.json` 的工程先运行 `python _lib/publish_waymark.py 工程目录 --platform bilibili --dry-run`。已有 Studio 审计若失败、母版或预览过期，先重验。仅预检不联网。
 
 独立审片完成后，用相同工程与平台参数，把 `--dry-run` 换成 `--record-review 快照值 制作者代号 审片人代号 "实际复看意见"`。快照取审片前预检输出的 `snapshot`。只在本地登记，代号由人声明，不验证真实身份，不代表发布授权。改视频、预览、封面或文案后原记录失效。旧项目缺记录时提示，`episode.json` 设置 `"require_release_review":true` 后缺记录亦拦截。
+
+## Canvas 中断恢复
+
+B008、B009 和旧实验的 Batch 原先仅以帧数判断能否复用中间画面。两个不同版本恰好同长时会给旧画混入新声。以前的工程先用原有 verify 检查存档。要继续剪或混，先在独立目录用 movie 生成一次带记录的画面。
+
+- `Batch.picture(page, i, path)` 以两倍画幅编码，返回此画面对应的事件。写入 `*.picture.json` 记录实际 JS 源、镜头标识、帧率、帧数、画幅、传帧方式、事件和视频摘要。画面或全程验证失败时保留旧中间稿。B009 的文字边界检查在提交画面之前完成。
+- `Batch.checkpoint(i, path)` 离线读取本次事件。场景或文件改变就拒绝复用。外部依赖的变化须反映到 source() 返回的内容。字体和操作系统环境没有逐项登记。
+- `resume` 发现未交付且记录不符的中间稿会重新渲染。已有交付时，先核对画面记录、音频输入及审计摘要，过期或缺记录会要求明确重做。verify 可以复查旧文件的交付质量，不能证明它来自当前脚本。
+- `TEST_REAL_CANVAS=1 python _lib/test_canvas_checkpoint.py` 在安装 Playwright 与本地 Chromium 后，运行 B008 实际场景的三帧测试，复现第二次全程验证失败并确认旧画保留。
