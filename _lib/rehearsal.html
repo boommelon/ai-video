@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动作预演 · 逐格检查</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d131e;color:#edf3fa;font:15px/1.45 system-ui,sans-serif}
+main{width:min(1040px,96vw);margin:2.5vh auto}header,nav,section{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header{margin-bottom:1rem;justify-content:space-between}
+h1{font-size:19px;letter-spacing:.08em;margin:0}small{color:#9eb4ca}
+figure{margin:0;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:#080e17}
+canvas{display:block;max-width:100%;max-height:61vh;width:auto;height:auto}
+nav{margin:12px 0}button,select{border:1px solid #354a66;border-radius:8px;padding:9px 12px;color:inherit;background:#172537;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#9ecaff}button:focus-visible,select:focus-visible,input{outline-color:#79dfcf}
+#play{background:#a9f0dc;color:#0b2027;min-width:76px;font-weight:650}
+#bar{margin:0;flex:1 1 160px;min-width:94px;accent-color:#9fe6da}
+output{font:15px monospace;white-space:nowrap}section{margin-top:8px}section button{font-size:13px;color:#b5d5eb}
+#info{min-height:24px;color:#ffe6ae;margin:10px 0;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){canvas{max-height:48vh}#bar{order:5;flex-basis:100%}nav{gap:6px}button,select{padding:7px 9px;font-size:14px}output{font-size:13px}main{padding:3px}}
+</style>
+<main>
+<header><h1>动作预演</h1><small id="meta"></small></header>
+<figure><canvas id="view" aria-label="三维动作和摄影预演"></canvas></figure>
+<nav><button id="play">播放</button><button id="prev" aria-label="上一帧">−1</button>
+<button id="next" aria-label="下一帧">+1</button>
+<select id="camera" aria-label="同帧比较机位"><option>主方案</option><option>备选机位</option></select>
+<select id="layer" aria-label="显示层"><option value="beauty">约束后</option><option value="before">约束前</option><option value="depth">深度</option></select>
+<input id="bar" aria-label="帧号" type="range" min="0" value="0" step="1">
+<output id="time"></output></nav>
+<section id="marks" aria-label="跳转动作"><small>动作</small></section>
+<section id="cuts" aria-label="跳到镜头起点"></section>
+<p id="info" aria-live="polite"></p>
+<small>逐格播放保留每一格，慢设备可能低于标称帧率。左右键逐帧，备选机位使用相同原画。深度和遮罩取自约束后。</small>
+</main>
+<script>/*THREE*/</script>
+<script>/*VIEW*/</script>
+<script>
+'use strict';
+const bundle=/*BUNDLE*/null;
+const ui=id=>document.getElementById(id);
+const screenCanvas=ui('view'), slider=ui('bar'), layer=ui('layer');
+const total=bundle.frames.length, fps=bundle.fps;
+screenCanvas.width=bundle.width;screenCanvas.height=bundle.height;
+slider.max=total-1;
+ui('meta').textContent=total+' 帧 · '+fps+' fps · '+bundle.report.drawings+' 张原画';
+const mainCut=bundle.shots;
+const plan=ui('camera');
+plan.hidden=!bundle.alternative.length;
+let current=0, playing=false, due=0, pending, lastImage;
+plan.onchange=()=>{
+  bundle.shots=plan.selectedIndex===1 ? bundle.alternative : mainCut;
+  cuts();seek(current);slider.focus();
+};
+for(const name of Object.keys(bundle.actors)){
+  layer.add(new Option('遮罩 · '+name,'mask:'+name));
+}
+function mark(label,frame,where='marks') {
+  const button=document.createElement('button');
+  button.textContent=label+' · F'+frame;button.addEventListener('click',()=>seek(frame));
+  ui(where).appendChild(button);
+}
+for(const e of bundle.events)mark(e.id,e.start);
+function cuts(){
+  const label=document.createElement('small');
+  label.textContent='跳到镜头起点';
+  ui('cuts').replaceChildren(label);
+  for(const shot of bundle.shots)mark(shot.name,shot.start,'cuts');
+}
+cuts();
+if(bundle.witness){
+  for(const c of bundle.witness.crossings)if(c.below)mark(c.direction<0?'签下向左':'签下向右',c.frame);
+}
+const nameOf=k=>k.replace('.RWrist',' 右手').replace('.LWrist',' 左手');
+const mm=x=>(x*1000).toFixed(1)+' mm';
+function pause(){
+  playing=false;cancelAnimationFrame(pending);ui('play').textContent='播放';
+}
+function show(f,mode=layer.value) {
+  current=f;slider.value=f;
+
+  const src=bundle.exposure[f];
+  const shot=bundle.shots.find(s=>s.start<=f&&f<s.end);
+  const image=[plan.selectedIndex,shot.start,src,mode].join('/');
+  if(image!==lastImage){window.stage.draw(f,mode);lastImage=image}
+  let text='机位 '+shot.name+' · 原画 F'+src+' · '+layer.selectedOptions[0].text;
+  const direction=bundle.directions?.find(s=>s.start<=f&&f<s.end);
+  if(direction)text+=' · 镜尾目标「'+direction.watch+'」';
+  if(mode==='before')text+=' · 道具沿用约束后位置';
+  if(bundle.witness){
+    const prop=bundle.witness.frames[src];
+    if(mode!=='before'&&prop.touching.length)text+=' · 擦签 '+prop.touching.map(nameOf).join('、');
+    else text+=' · 签尾偏移 '+mm(prop.bottom[0]-prop.top[0]);
+    for(const x of bundle.witness.crossings)
+      if(mode!=='before'&&x.frame===src && x.below)text+=' · '+nameOf(x.wrist)+' 从签下越线';
+  }
+  for (const ev of bundle.report.contacts) {
+    const m=ev.samples.find(x=>x.frame===src);
+    if(!m)continue;
+    const e=bundle.events.find(v=>v.id===ev.id);
+    text+=' · '+nameOf(e.a)+' 与 '+nameOf(e.b);
+    text+=' · 指定标记点间距 '+mm(mode==='before'?m.before_m:m.after_m);
+    if(e.kind==='miss')text+='（两手错开）';
+    if(e.kind==='handoff')text+='（物件握点）';
+  }
+  ui('time').textContent='F'+f+' / '+(total-1);
+  ui('info').textContent=text;
+}
+function seek(f){pause();show(Math.max(0,Math.min(total-1,Number(f))))}
+function tick(now){
+  if(!playing)return;
+  // Never skip poses to catch up with wall time after a slow GPU draw.
+  if(now>=due){
+    if(current>=total-1){pause();return}
+    show(current+1);
+    due=Math.max(now,due+1000/fps);
+  }
+  pending=requestAnimationFrame(tick);
+}
+ui('play').onclick=()=>{
+  if(playing){pause();return}
+  if(current===total-1)show(0);
+  playing=true;due=performance.now()+1000/fps;ui('play').textContent='暂停';
+  pending=requestAnimationFrame(tick);
+};
+ui('prev').onclick=()=>seek(current-1);ui('next').onclick=()=>seek(current+1);
+slider.oninput=()=>seek(slider.value);layer.onchange=()=>{seek(current);slider.focus()};
+document.addEventListener('keydown',e=>{
+  if(e.target===layer||e.target===slider||e.target===plan)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(current+(e.key==='ArrowLeft'?-1:1))}
+});
+try {
+  window.stage=window.makeStage(screenCanvas,bundle);show(0);
+} catch (e) {
+  ui('info').textContent='无法启动三维预演，请检查 WebGL 和浏览器。'+e.message;
+  throw e;
+}
+</script>
+</html>
