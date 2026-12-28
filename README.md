@@ -14,9 +14,20 @@ cd ai-video
 python tools/check.py
 ```
 
-默认运行十三组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+默认运行十九组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
 
-## 第二轮制作工具
+## 共享制作入口
+
+[调研依据、迁移与命令](docs/INFRA.md) · [生成能力与参考](docs/GENERATION_PLAN.md) · [跨画幅构图](docs/FRAMING.md) · [语音批次](docs/SPEECH_BATCH.md)
+
+已有工程可先只读查看剪辑。需要按镜头分工时再初始化制作配置，登记实际后端能力和素材。领取、退回、修正入点、合片均在本地执行，不自动调用生成服务。
+
+```sh
+python _lib/studio.py 010-whiteboard-euler edit-map --timeline src/timeline.json
+python _lib/studio.py . production --help
+```
+
+## 动作与预览工具
 
 - [实际动作对照](docs/ACTION_PRODUCTION.md#02-复测机位与动作)和[无配乐动作声](experiments/wukong-02/FOLEY.md)可用公开代码重现。
 - [镜头选择和连排](_lib/ACTION_BOARD.md#从多个候选剪出一段能接上的交锋)根据人工标记找一组能接起来的候选，保留首尾和接触姿势。
