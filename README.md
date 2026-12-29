@@ -18,7 +18,18 @@ cd ai-video
 python tools/check.py
 ```
 
-默认运行二十组离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+默认运行离线检查，只需 Python 与 Node.js 标准库。覆盖工程入口、热点解析、缓存、动作分镜、剧本、预览恢复，以及 [B008](b-vibe/b008-learn/) 双画面 450 帧、悟空 02 的 192 帧机位和悟空 03 两版的 438 帧选帧逻辑。无需登录或下载媒体。
+
+## 用同一场戏试不同结果
+
+[顶住、后撤、松手和收回](docs/ACTING.md) · [逐镜运动参考](docs/STAGE_GUIDES.md) · [多镜合拍、回片转换与对准](docs/CAPTURE.md) · [事件和复用](docs/SHOT_EVENTS.md)
+
+```sh
+python _lib/studio.py . stage docs/staging/acting/refuse.json --drawings 40 --guides --out out/return
+python _lib/studio.py . production --spec out/return/jobs.json init --board out/return/shotlist.json --guides out/return/guides.json --handles 0 0
+```
+
+先看 `out/return/guides/S02.svg` 和 S03 的持物变化，再在 jobs.json 里填写实际制作端的能力。所有生成与外发操作仍由使用者决定。
 
 ## 共享制作入口
 

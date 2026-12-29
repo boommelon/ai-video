@@ -26,6 +26,8 @@ def register(sub):
     stage.add_argument("--drawings", type=int, help="Optional exact pose budget")
     stage.add_argument("--max-hold", type=int, default=3)
     stage.add_argument("--out", help="New directory for offline rehearsal")
+    stage.add_argument("--guides", action="store_true", help="Export per-shot motion JSON and SVG sheets")
+    stage.add_argument("--guide-video", action="store_true", help="Include guides and silent per-shot MP4s")
     stage.add_argument("--sound", action="store_true", help="Render dry stereo contacts")
     stage.add_argument("--maps", nargs="+", type=int, help="Export overhead diagrams for frames")
     stage.add_argument("--stills", nargs="+", type=int, help="Export before, after and controls for frames")
@@ -119,6 +121,25 @@ def _write_direction(result, folder):
         (folder/f"{kind}.txt").write_text(result[kind],encoding="utf-8",newline="\n")
 
 
+def _performance(bundle, start, stop):
+    """Localize a choice and its lasting consequences, even without a video guide."""
+    action = bundle.get("acting")
+    if not action or stop <= action["start"]:
+        return None
+    end = max(action["ready"].values())
+    if start > end and not action["plant"] and "transfer" not in action:
+        return None
+    description = {"accept":"共持后接收方带走物件", "refuse":"共持后递出方收回物件",
+                   "resist":"受方顶住来力", "yield":"受方随力退让"}[action["choice"]]
+    if action["plant"]:
+        description += "，受方双脚留在原位"
+    moments = {"peak":action["peak"], "release":action["end"], **{
+        f"ready.{name}":frame for name,frame in action["ready"].items()}}
+    return dict(event=action["event"], choice=action["choice"], description=description,
+                frames={k:v-start for k,v in moments.items() if start <= v < stop},
+                empty_wrist=action.get("empty_wrist"))
+
+
 def _timeline(bundle, direction, name):
     """Use the same boundaries as the ordinary shotlist and shared edit tooling."""
     if __package__:
@@ -144,6 +165,10 @@ def _timeline(bundle, direction, name):
         shots.append(dict(shot_id=f"S{i+1:02}", t0=a/fps, t1=b/fps, duration_frames=b-a,
                           start_frame=a, end_frame=b, subject_action=subject,
                           camera=shot["camera"],scene_id=name,reference_renderer="three_webgl"))
+        if performed := _performance(bundle, a, b):
+            shots[-1]["acting"] = performed
+            if not direction:
+                shots[-1]["subject_action"] += "。" + performed["description"]
     plan = dict(project_id=name, aspect_ratio=f"{w//scale}:{h//scale}",fps=fps,
                 shots=shots, durationFrames=len(bundle["frames"]),
                 events={e["id"]:e["start"]/fps for e in bundle["events"]},
@@ -160,9 +185,24 @@ def _stage(project, args):
     else:
         from stage_bundle import compile_stage
 
-    if not args.out and (args.passes or args.stills or args.sound or args.maps):
+    video = getattr(args, "guide_video", False)
+    guides = getattr(args, "guides", False) or video
+    if not args.out and (args.passes or args.stills or args.sound or args.maps or guides):
         raise ValueError("media export needs --out")
-    bundle = compile_stage(read(project,args.scene), *args.size, drawings=args.drawings,
+    if guides and any(Path(p).is_absolute() for p in (args.scene, args.brief, args.out) if p):
+        raise ValueError("use project-relative paths for guides")
+    scene = read(project, args.scene)
+    scene_name = Path(args.scene).stem
+    if "base" in scene and "actors" not in scene:
+        if (set(scene) != {"base", "acting"} or not isinstance(scene["base"], str)
+                or Path(scene["base"]).is_absolute()):
+            raise ValueError("a stage variation needs just a project-relative base and acting")
+        base = read(project, scene["base"])
+        if not isinstance(base, dict) or "actors" not in base:
+            raise ValueError("base must name a complete stage scene")
+        scene_name = Path(scene["base"]).stem
+        scene = dict(base, acting=scene["acting"])
+    bundle = compile_stage(scene, *args.size, drawings=args.drawings,
                            max_hold=args.max_hold)
     direction = None
     if args.brief:
@@ -172,7 +212,7 @@ def _stage(project, args):
             from action_direction import direct
         direction = direct(read(project,args.brief))
         bundle["directions"] = direction["shots"]
-    plan = _timeline(bundle,direction,Path(args.scene).stem)
+    plan = _timeline(bundle,direction,scene_name)
     n = len(bundle["frames"])
     if any(f < 0 or f >= n for f in (args.stills or []) + (args.maps or [])):
         raise ValueError("sample frame outside performance")
@@ -186,9 +226,18 @@ def _stage(project, args):
                    foley=bundle["foley"])
     if bundle.get("witness"):
         summary["witness"] = {key:bundle["witness"][key] for key in ("hits","crossings")}
+    if "acting" in bundle:
+        summary["acting"] = bundle["acting"]
     if not args.out:
         return summary
     with export_dir(project,args.out) as folder:
+        if guides:
+            if __package__:
+                from .stage_guides import export_guides
+            else:
+                from stage_guides import export_guides
+            names = export_guides(folder, bundle, plan, scene["directing"].get("bodies", ()), video=video)
+            summary["guides"] = {k:(Path(args.out)/name).as_posix() for k,name in names.items()}
         if direction:
             _write_direction(direction,folder)
         render.save_json(folder/"shotlist.json",plan)

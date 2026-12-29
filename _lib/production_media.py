@@ -1,6 +1,7 @@
 """Stream locked native-frame ranges into one silent, staged MP4 picture master."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import math
 from pathlib import Path
 import re
@@ -147,13 +148,9 @@ def _stream(output, ranges, root, size, fps, source, boxes):
         offset += length
 
 
-def render_picture(board, root: Path, dest: Path, size: tuple[int,int], *, framing=None) -> int:
-    """Apply optional full-timeline framing before local overlays. Caller owns staging."""
-    root, dest, size = Path(root).resolve(), Path(dest).absolute(), tuple(size)
-    if dest.exists() or dest.is_symlink():
-        raise ValueError('expected unused staged output')
-    checked, ranges, source, boxes = _check(board, root, size, framing)
-    fps = board['fps']
+@contextmanager
+def picture_writer(dest, size, fps):
+    """Stream RGB24 to a staged silent master without resampling the input clock."""
     command = [
         find_ffmpeg(), '-nostdin', '-v', 'error', '-xerror', '-n', '-filter_threads', '1',
         '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{size[0]}x{size[1]}',
@@ -164,13 +161,24 @@ def render_picture(board, root: Path, dest: Path, size: tuple[int,int], *, frami
     with TemporaryFile() as errors:
         try:
             with subprocess.Popen(command, stdin=subprocess.PIPE, stderr=errors) as encoder:
-                _stream(encoder.stdin, ranges, root, size, fps, source, boxes)
+                yield encoder.stdin
         except BrokenPipeError as exc:
             errors.seek(0)
             raise ValueError(errors.read()[-800:].decode(errors='replace') or 'picture encode failed') from exc
         if encoder.returncode:
             errors.seek(0)
             raise ValueError(errors.read()[-800:].decode(errors='replace') or 'picture encode failed')
+
+
+def render_picture(board, root: Path, dest: Path, size: tuple[int,int], *, framing=None) -> int:
+    """Apply optional full-timeline framing before local overlays. Caller owns staging."""
+    root, dest, size = Path(root).resolve(), Path(dest).absolute(), tuple(size)
+    if dest.exists() or dest.is_symlink():
+        raise ValueError('expected unused staged output')
+    checked, ranges, source, boxes = _check(board, root, size, framing)
+    fps = board['fps']
+    with picture_writer(dest, size, fps) as output:
+        _stream(output, ranges, root, size, fps, source, boxes)
     count = (count_frames(dest, fps, board['aspect_ratio']) if boxes is None else
              count_frames(dest, fps, f'{size[0]}:{size[1]}', size=size))
     if count != sum(item[3] for item in ranges):

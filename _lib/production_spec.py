@@ -48,7 +48,7 @@ def from_edit(doc, aspect, project):
     for i, s in enumerate(edit["shots"]):
         visual = {k:v for k,v in (source[i] if source else {}).items()
                   if k not in {"start_s","end_s","start_frame","end_frame","duration_frames","duration_s",
-                               "out_t0","out_t1","t","t0","t1","stampT"}}
+                               "out_t0","out_t1","t","t0","t1","stampT","local_events"}}
         start, count = s["start"], s["end"] - s["start"]
         marks = [dict(e, frame=e["frame"] - start) for e in s["events"]]
         shots.append(dict(shot_id=s["id"], subject_action=s["description"],
@@ -60,7 +60,7 @@ def from_edit(doc, aspect, project):
 def load(root, name):
     spec = read(root, name)
     if extra := spec.keys() - set("board timeline project_id aspect_ratio backends assets shots "
-                                  "limits depends_on post_layers".split()):
+                                  "limits depends_on post_layers guides".split()):
         raise ValueError(f"unknown production keys: {sorted(extra)}")
     if ("board" in spec) == ("timeline" in spec):
         raise ValueError("provide exactly one of board or timeline")
@@ -71,8 +71,13 @@ def load(root, name):
             raise ValueError("use the original board before media selection")
     else:
         board = from_edit(read(root, spec["timeline"]), spec["aspect_ratio"], spec["project_id"])
+    if "guides" in spec:
+        from stage_guides import validate_bindings
+        validate_bindings(root, board, spec)
     # Quantize absolute boundaries once. Keep the same frame grid through action review and export.
-    hz = board["fps"]
+    hz = board.get("fps")
+    if type(hz) not in (int, float) or not math.isfinite(hz) or hz <= 0:
+        raise ValueError("expected positive fps")
     for i, (start, end) in enumerate(frame_ranges(board)):
         shot = board["shots"][i]
         if not i and start:
@@ -158,6 +163,17 @@ def keys(request, model):
             beat.pop("output_frame")
     for k in ("out_t0","out_t1","t0","t1","start_frame","end_frame","stampT"):
         shot.pop(k, None)
+    # recut records the same shot's position in the preceding edit, not a media trim.
+    visual = shot.get("visual")
+    origin = visual.get("origin") if isinstance(visual, dict) else None
+    window = visual.get("source_window") if isinstance(visual, dict) else None
+    if (isinstance(window, dict) and type(window.get("start")) is int and type(window.get("end")) is int
+            and window["end"] - window["start"] == req["duration_frames"]
+            and isinstance(origin, dict) and origin.keys() == {"shot", "start", "end"}
+            and origin["shot"] == shot["shot_id"]
+            and type(origin["start"]) is int and type(origin["end"]) is int and origin["start"] >= 0
+            and origin["end"] - origin["start"] == req["duration_frames"]):
+        visual.pop("origin")
     req.update(shot=shot, model=model)
     for field in ("seed", "random_seed", "take"):
         req["controls"].pop(field, None)
@@ -165,6 +181,9 @@ def keys(request, model):
         req["prompt"] = " ".join(req["prompt"].split())
     for ref in req["references"]:
         ref.pop("file", None)  # Local spelling is not a visual change. Keep ID, role and digest.
+    if "capture" in req:
+        # The generated instruction embeds the normalized editorial prompt.
+        req["capture"]["prompt"] = " ".join(req["capture"]["prompt"].split())
     recipe = fingerprint(req)
     controls = req["controls"]
     engine = [model, req["revision"], [(s, v["sha256"], v["start"], v["stop_exclusive"])
@@ -178,6 +197,10 @@ def keys(request, model):
     camera = action.get("camera") if isinstance(action, dict) else None
     beats = action.get("beats") if isinstance(action, dict) else None
     timing = [req["duration_frames"], req["fps"], beats, shot.get("local_events")]
+    if window is not None:
+        timing.append(window)
+    if "capture" in req:
+        timing.append([req["capture"]["duration_frames"], req["capture"]["start"]])
     prompt = " ".join((req["prompt"] or "").split()) if isinstance(req["prompt"], str) else ""
     repair = dict(
         identity=signal("character object reference keyframe first source", "identity character_strength"),

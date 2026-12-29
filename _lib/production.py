@@ -9,6 +9,7 @@ import sqlite3
 from uuid import uuid4
 
 from action_select_media import count_frames
+from capture import trim
 from media_tools import stage_outputs
 from production_spec import REPAIRS, from_edit, keys, layers, load, local, read
 from shotlist_gate import validate_shotlist
@@ -60,6 +61,18 @@ def _state(root, item, jobs, limits, total):
             if not path.is_file() or digest(path) != m["sha256"]:
                 item["issues"].append(f"恢复已选素材 {m['file']}，禁止自动重抽")
                 return "restore"
+            # Old ledgers allowed slipping a pinned edge or a baked overlay.
+            # Keep the file and the attempt, but require a conformable edit.
+            accepted = json.loads(job["request"])
+            if "roll" in accepted:
+                item["roll_job"] = accepted["roll"]["jobs"][0]
+            try:
+                window = trim(accepted, m["frames"], m["start"])
+                if window != (m["start"], m["stop_exclusive"]):
+                    raise ValueError("stored end disagrees with shot length")
+            except ValueError as exc:
+                item["issues"].append(f"{exc}. Use revise --start on {job['id']}")
+                return "retrim"
             return "reuse"
     for job in jobs:
         reason = job["reason"]
@@ -73,14 +86,15 @@ def _state(root, item, jobs, limits, total):
     return "ready"
 
 
-def inspect(root, name, db):
-    spec, board, result, order = load(root, name)
+def inspect(root, name, db, *, loaded=None):
+    spec, board, result, order = loaded or load(root, name)
     records = history(db)
     grouped = defaultdict(list)
     for job in records:
         grouped[job["sid"]].append(job)
     rows = {r["shot_id"]: r for r in result["shots"]}
     limits = spec.get("limits", {})
+    blocked_inputs = set()
     for sid in order:
         row = rows[sid]
         req = row["request"]
@@ -99,9 +113,29 @@ def inspect(root, name, db):
             row["post_layers"] = layers(spec, root, sid, req["duration_frames"])
         except (ValueError, OSError) as exc:
             row["post_error"] = str(exc)
+        if row["issues"]:
+            blocked_inputs.add(sid)
         row["attempts"] = len(grouped[sid])
         row["status"] = _state(root, row, grouped[sid], limits, len(records))
         row["ready"] = row["status"] == "ready"
+    # A pending multi-shot packet commits to timing and controls across every
+    # member. After acceptance, only the individual usable picture is reused.
+    active = {j["id"]:j for j in records if j["status"] == "active"}
+    positions = {sid:i for i,sid in enumerate(rows)}
+    for item in rows.values():
+        if item.get("job") not in active:
+            continue
+        saved = json.loads(active[item["job"]]["request"])
+        if "roll" not in saved:
+            continue
+        roll = saved["roll"]
+        ids = roll["shot_ids"]
+        first = positions.get(ids[0], -1)
+        current = result["shots"][first:first+len(ids)]
+        if _roll_inputs(current) != roll["inputs"] or blocked_inputs.intersection(ids):
+            item.update(status="superseded", current=False)
+        item["individual_request"] = item["request"]
+        item["request"] = saved
     result["issues"] = [f"{s['shot_id']}: {msg}" for s in rows.values()
                         for msg in s["issues"] + ([s["post_error"]] if "post_error" in s else [])]
     result.update(limits=limits, attempts=len(records),
@@ -124,6 +158,41 @@ def _find(result, sid):
     raise ValueError(f"unknown shot: {sid}")
 
 
+def _reserve(db, job, row, request):
+    db.execute("""INSERT INTO jobs(id,sid,recipe,repair,request,status)
+                  VALUES (?,?,?,?,?,'active')""",
+               (job, row["shot_id"], row["key"], json.dumps(row["repair"]), json.dumps(request)))
+
+
+def _roll_inputs(rows):
+    return fingerprint([(r["shot_id"], r["recipe_id"], r["key"]) for r in rows])
+
+
+def roll(root, name, ids, *, reserve=False, expect=None):
+    from shot_roll import layout
+    with ledger(root, write=reserve) as db:
+        loaded = load(root, name)
+        _, plan = inspect(root, name, db, loaded=loaded)
+        rows, result = layout(plan["shots"], ids, loaded[0])
+        if expect is not None and result["plan_sha256"] != expect:
+            raise ValueError("roll inputs changed, review the new plan")
+        if "total" in plan["limits"] and plan["attempts"] + len(ids) > plan["limits"]["total"]:
+            raise ValueError("roll exceeds remaining shot reservations")
+        if reserve:
+            jobs = [uuid4().hex for row in rows]
+            result["jobs"] = dict(zip(ids, jobs, strict=True))
+            for i, (row, slot) in enumerate(zip(rows, result["request"]["shots"], strict=True)):
+                # The first ledger record retains the complete execution packet.
+                link = dict(jobs=jobs, index=i, plan_sha256=result["plan_sha256"],
+                            inputs=_roll_inputs(rows), shot_ids=ids)
+                if i == 0:
+                    link["packet"] = result["request"]
+                capture = {k:result["request"][k] for k in ("duration_frames","duration_s")}
+                capture.update({k:slot[k] for k in ("start","stop_exclusive","events","overlays")})
+                _reserve(db, jobs[i], row, dict(row["request"], roll=link, capture=capture))
+    return result
+
+
 def claim(root, name, sid):
     with ledger(root, write=True) as db:
         _, result = inspect(root, name, db)
@@ -131,9 +200,7 @@ def claim(root, name, sid):
         if not row["ready"]:
             raise ValueError(f"{sid}: {row['status']} {row['issues']}")
         job = uuid4().hex
-        db.execute("""INSERT INTO jobs(id,sid,recipe,repair,request,status)
-                      VALUES (?,?,?,?,?,'active')""",
-                   (job, sid, row["key"], json.dumps(row["repair"]), json.dumps(row["request"])))
+        _reserve(db, job, row, row["request"])
     return dict(job=job, key=row["key"], request=row["request"])
 
 
@@ -154,8 +221,14 @@ def fail(root, job, reason, note):
     return dict(job=job, reason=reason, next=REPAIRS[reason])
 
 
-def accept(root, name, job, file, start, note):
-    if type(start) is not int or start < 0 or not note.strip():
+def _annotation(note, matches):
+    if not matches:
+        return note
+    return note + "\nobserved source frames " + json.dumps(dict(matches), ensure_ascii=False)
+
+
+def accept(root, name, job, file, start, note, *, matches=None):
+    if (start is not None and (type(start) is not int or start < 0)) or not note.strip():
         raise ValueError("give a nonnegative in-point and observation")
     path = local(root, file)
     with ledger(root) as db:
@@ -164,31 +237,35 @@ def accept(root, name, job, file, start, note):
         record = _active(db, job)
     # Decode outside the write lock. Check the inputs again after this expensive step.
     request = json.loads(record["request"])
+    if "roll" in request and start is None and not matches:
+        raise ValueError("confirm the observed roll window with --start or --match")
     sha = digest(path)
     frames = count_frames(path, request["fps"], request["aspect_ratio"])
-    if start + request["duration_frames"] > frames:
-        raise ValueError("short source, adjust the in-point or supply enough frames")
+    start, stop = trim(request, frames, start, matches)
+    note = _annotation(note, matches)
     media = dict(file=path.relative_to(root).as_posix(), sha256=sha, frames=frames,
-                 start=start, stop_exclusive=start + request["duration_frames"])
+                 start=start, stop_exclusive=stop)
     with ledger(root, write=True) as db:
         _active(db, job)
         _, result = inspect(root, name, db)
         row = _find(result, record["sid"])
         if row["status"] != "active" or row["issues"] or digest(path) != sha:
             raise ValueError("job inputs or source changed during production")
+        from shot_roll import check_media
+        check_media(db, job, request, media)
         db.execute("UPDATE jobs SET status='accepted',media=?,note=? WHERE id=?",
                    (json.dumps(media), note, job))
     return dict(job=job, media=media, needs_visual_review=True)
 
 
-def revise(root, name, job, note, *, start=None, reason=None):
+def revise(root, name, job, note, *, start=None, reason=None, matches=None):
     """Correct a trim or withdraw an accepted take without changing the generation inputs."""
-    if not note.strip() or (start is None) == (reason is None):
-        raise ValueError("supply a note and either start or reason")
+    if not note.strip() or sum((start is not None, reason is not None, bool(matches))) != 1:
+        raise ValueError("supply a note and one of start, match or reason")
     with ledger(root, write=True) as db:
         _, result = inspect(root, name, db)
         row = next((r for r in result["shots"] if r.get("job") == job), None)
-        if not row or row["status"] not in ("reuse","restore"):
+        if not row or row["status"] not in ("reuse","restore","retrim"):
             raise ValueError("expected currently selected job")
         if reason:
             if reason not in REPAIRS or reason == "transport":
@@ -196,15 +273,19 @@ def revise(root, name, job, note, *, start=None, reason=None):
             db.execute("UPDATE jobs SET status='withdrawn',reason=?,note=? WHERE id=?", (reason,note,job))
         else:
             m = row["media"]
-            if type(start) is not int or start < 0 or row["status"] != "reuse":
+            if row["status"] == "restore":
                 raise ValueError("restore the source and use a valid in-point")
-            stop = start + row["request"]["duration_frames"]
-            if stop > m["frames"]:
-                raise ValueError("short source")
+            from shot_roll import check_media
+            request = json.loads(db.execute("SELECT request FROM jobs WHERE id=?", (job,)).fetchone()[0])
+            start, stop = trim(request, m["frames"], start, matches)
+            note = _annotation(note, matches)
             m.update(start=start, stop_exclusive=stop)
+            check_media(db, job, request, m)
             db.execute("UPDATE jobs SET media=?,note=note||char(10)||? WHERE id=?",
                        (json.dumps(m), f"trim [{start},{stop}): {note}",job))
-    return dict(job=job, status="withdrawn" if reason else "trimmed")
+    if reason:
+        return dict(job=job, status="withdrawn")
+    return dict(job=job, status="trimmed", media=m, needs_visual_review=True)
 
 
 def _bind(root, name):
@@ -233,7 +314,8 @@ def conform(root, name, reviews=None):
         review = read(root, reviews)
         for take in review["takes"]:
             local(root, take["file"])
-        report, board = action_select.select(board, review, root)
+        windows = {r["shot_id"]: (r["roll_job"], r["media"]) for r in result["shots"] if r.get("roll_job")}
+        report, board = action_select.select(board, review, root, roll_windows=windows)
         if not board:
             raise ValueError(f"action selection incomplete: {report}")
     bound = deepcopy(board)
@@ -273,6 +355,16 @@ def initialize(root, name, args):
         raise ValueError("expected distinct shot IDs")
     spec.update(shots=shots, backends={}, assets={}, depends_on={}, post_layers={},
                 limits=dict(per_shot=2, total=2*len(shots)))
+    if getattr(args, "handles", None) is not None:
+        if min(args.handles) < 0:
+            raise ValueError("expected nonnegative --handles")
+        for shot in shots.values():
+            shot["handles"] = args.handles
+    if getattr(args, "guides", None):
+        if not args.board:
+            raise ValueError("--guides requires the exported stage --board")
+        from stage_guides import bind_guides
+        bind_guides(root, board, spec, args.guides)
     dest = local(root, name)
     with stage_outputs([dest]) as staged:
         staged[dest].write_bytes(encoded(spec))
@@ -289,6 +381,20 @@ def add_commands(parser):
     source.add_argument("--timeline")
     p.add_argument("--aspect")
     p.add_argument("--project-id")
+    p.add_argument("--handles", nargs=2, type=int, metavar=("HEAD", "TAIL"),
+                   help="Allow longer takes with at least these many spare frames")
+    p.add_argument("--guides", help="Bind the per-shot motion references exported by stage")
+    p = commands.add_parser("ingest", help="Conform a local take to a silent picture, keeping a source map")
+    p.add_argument("file")
+    p.add_argument("--from-fps", required=True, help="Verified source fps (integer or ratio)")
+    p.add_argument("--fps", type=int, required=True, help="Target presentation fps")
+    p.add_argument("--size", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"))
+    p.add_argument("--pin", type=int, nargs="+", default=[], help="Source frames that must survive")
+    p.add_argument("--out", required=True)
+    p = commands.add_parser("roll", help="Plan a single take with adjacent shots, optionally reserve them")
+    p.add_argument("shots", nargs="+")
+    p.add_argument("--claim", action="store_true", help="Reserve all shot IDs in one local transaction")
+    p.add_argument("--expect", help="Require a previously reviewed roll plan_sha256")
     commands.add_parser("plan")
     commands.add_parser("history")
     commands.add_parser("claim").add_argument("shot")
@@ -299,13 +405,16 @@ def add_commands(parser):
     p = commands.add_parser("accept")
     p.add_argument("job")
     p.add_argument("file")
-    p.add_argument("--start", type=int, default=0)
+    position = p.add_mutually_exclusive_group()
+    position.add_argument("--start", type=int, help="Use this source frame instead of the planned in-point")
+    position.add_argument("--match", nargs=2, action="append", metavar=("EVENT", "SOURCE_FRAME"))
     p.add_argument("--note", required=True)
     p = commands.add_parser("revise")
     p.add_argument("job")
     p.add_argument("--note", required=True)
     change = p.add_mutually_exclusive_group(required=True)
     change.add_argument("--start", type=int)
+    change.add_argument("--match", nargs=2, action="append", metavar=("EVENT", "SOURCE_FRAME"))
     change.add_argument("--reason", choices=sorted(set(REPAIRS) - {"transport"}))
     for op in ("action-form", "conform", "track", "picture"):
         p = commands.add_parser(op)
@@ -343,6 +452,11 @@ def camera_path(root, regions, board):
 
 def command(root, args):
     name, op = args.spec, args.operation
+    if op == "roll":
+        return roll(root, name, args.shots, reserve=args.claim, expect=args.expect)
+    if op == "ingest":
+        from take_ingest import ingest
+        return ingest(root, args)
     if op == "init":
         return initialize(root, name, args)
     if op == "history":
@@ -355,10 +469,11 @@ def command(root, args):
         return claim(root, name, args.shot)
     if op == "fail":
         return fail(root, args.job, args.reason, args.note)
-    if op == "accept":
-        return accept(root, name, args.job, args.file, args.start, args.note)
-    if op == "revise":
-        return revise(root, name, args.job, args.note, start=args.start, reason=args.reason)
+    if op in ("accept", "revise"):
+        matches = [(event, int(frame)) for event, frame in args.match or []]
+        if op == "accept":
+            return accept(root, name, args.job, args.file, args.start, args.note, matches=matches)
+        return revise(root, name, args.job, args.note, start=args.start, reason=args.reason, matches=matches)
     out = local(root, args.out)
     if op == "action-form":
         with stage_outputs([out]) as staged:

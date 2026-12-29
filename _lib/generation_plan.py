@@ -9,10 +9,12 @@ import re
 
 if __package__:
     from .action_board import frame_ranges
+    from .capture import plan_capture, validate_handles
     from .shotlist_gate import validate_shotlist
     from .vibe_preview import digest, fingerprint
 else:
     from action_board import frame_ranges
+    from capture import plan_capture, validate_handles
     from shotlist_gate import validate_shotlist
     from vibe_preview import digest, fingerprint
 
@@ -50,7 +52,9 @@ def _check_spec(spec):
         _fields(spec.get(section, {}), None, section)
     for key, profile in spec.get("backends", {}).items():
         _fields(profile, "revision model controls fps aspects durations_s reference_durations_s "
-                "max_refs limits conflicts required", key)
+                "max_refs limits conflicts required max_shots", key)
+        if type(profile.get("max_shots", 1)) is not int or profile.get("max_shots", 1) < 1:
+            raise ValueError(f"{key}: expected positive integer max_shots")
         if not _name(profile.get("revision")) or not _name(profile.get("model", key)):
             raise ValueError(f"{key}: expected revision and valid model if supplied")
         supported = _list(profile.get("controls"), f"{key}.controls")
@@ -120,7 +124,7 @@ def _bind(root, asset, cache, issues):
     return {**asset, "sha256": cache[path]}
 
 
-def _check_backend(profile, request, issues):
+def check_capabilities(profile, request, issues):
     backend = request["backend"]
     if profile is None:
         issues.append(f"未登记后端 {backend}，请补充能力档案并绑定本镜")
@@ -151,7 +155,16 @@ def _check_backend(profile, request, issues):
     durations = profile.get("durations_s")
     if any(k in roles for k in ("character", "environment", "reference", "style", "object")):
         durations = profile.get("reference_durations_s", durations)
-    if durations and not any(abs(d*request["fps"]-request["duration_frames"]) < 1e-6 for d in durations):
+    return durations
+
+
+def _check_backend(profile, request, issues, need):
+    durations = check_capabilities(profile, request, issues)
+    if profile is None:
+        return
+    if "handles" in need:
+        plan_capture(request, need["handles"], durations, issues)
+    elif durations and not any(abs(d*request["fps"]-request["duration_frames"]) < 1e-6 for d in durations):
         sec = request["duration_s"]
         longest = max(durations)
         repair = (f"按最多 {longest} 秒拆成至少 {math.ceil(sec/longest)} 镜，逐镜核对余量和接点"
@@ -231,10 +244,17 @@ def compile_plan(board: dict, spec: dict, root: Path) -> dict:
         raise ValueError(f"unknown shot IDs: {sorted(extra)}")
     anchor = _fields(board.get("consistency_anchor", {}), None, "consistency_anchor")
     actions = {a["shot_id"]: a for a in report.get("action_board", {}).get("shots", [])}
+    if __package__:
+        from .edit_map import project_events
+    else:
+        from edit_map import project_events
     cache, identities, results = {}, {}, []
-    for shot, (start, stop) in zip(board["shots"], frame_ranges(board), strict=True):
-        sid = shot["shot_id"]
-        need = _fields(choices.get(sid, {}), "backend refs controls overlays prompt", sid)
+    for sid, start, stop, shot, events in project_events(board, board["fps"], list(frame_ranges(board))):
+        if events:  # Preserve the exact request for legacy boards without marks.
+            shot = dict(shot, local_events=events)
+        need = _fields(choices.get(sid, {}), "backend refs controls overlays prompt handles", sid)
+        if "handles" in need:
+            validate_handles(need["handles"])
         backend = need.get("backend", "")
         if "backend" in need and not _name(backend):
             raise ValueError(f"{sid}: invalid backend")
@@ -256,7 +276,7 @@ def compile_plan(board: dict, spec: dict, root: Path) -> dict:
                        end_frame_exclusive=stop, duration_frames=stop-start, duration_s=(stop-start)/board["fps"],
                        references=bound, prompt=prompt, controls=controls, overlays=overlays,
                        action=action, consistency_anchor=anchor, shot=shot)
-        _check_backend(profile, request, issues)
+        _check_backend(profile, request, issues, need)
         recipe_id = fingerprint({"version": 1, "request": request, "profile": profile, "needs": need})
         results.append(dict(shot_id=sid, recipe_id=recipe_id, ready=not issues, issues=issues, request=request))
     return deepcopy(dict(project_id=board["project_id"], shots=results, ready=all(s["ready"] for s in results),
