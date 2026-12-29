@@ -1617,6 +1617,11 @@ def main() -> None:
             res = cmd_init(proj, args.line, args.id, args.title, style=args.style, narrative=args.narrative, design=args.design)
         except ValueError as exc:
             ap.error(str(exc))
+    elif args.cmd == "screen":
+        try:
+            res = screening.command(proj, args)
+        except (OSError, ImportError, KeyError, TypeError, AttributeError, RuntimeError, ValueError) as exc:
+            ap.error(str(exc))
     elif args.cmd == "design":
         res = cmd_design(proj, brief=args.brief)
     elif args.cmd == "style":
@@ -1696,11 +1701,6 @@ def main() -> None:
         res = cmd_audit(proj, strict=args.strict, skip_asr=not args.with_asr, preview=args.preview)
     elif args.cmd == "cover":
         res = cmd_cover(proj, force=args.force)
-    elif args.cmd == "screen":
-        try:
-            res = screening.command(proj, args)
-        except (OSError, ImportError, KeyError, TypeError, AttributeError, RuntimeError, ValueError) as exc:
-            ap.error(str(exc))
     elif args.cmd in ("direct", "stage", "pose-diff", "pose-read", "take-study"):
         try:
             res = stage_cli.command(proj, args)
