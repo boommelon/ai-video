@@ -120,3 +120,7 @@ state.json
 
 # Local production queue, handoffs and review history
 .production/
+
+# Keep private local screenings and free-text responses out of source control.
+*.screen.json
+*.screening/

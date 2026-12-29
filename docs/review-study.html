@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画面更漂亮，动作也更好吗？ · ai-video 选片研究</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4eb;--card:#fffef8;--ink:#152e2e;--muted:#485c59;--line:#becbc1;--sea:#006b60;--faint:#dfece5;--warm:#a14322;--track:#dde0d6;--soft:#f1ded1}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1c20;--card:#142b2e;--ink:#eff8ee;--muted:#bdd0c9;--line:#426662;--sea:#83e4c9;--faint:#193e3f;--warm:#ffac81;--track:#34484b;--soft:#482c1f}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.76 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;margin:0}
+main{max-width:994px;margin:auto;padding:28px clamp(16px,5vw,56px) 80px}a{color:var(--sea);text-decoration-thickness:1px;text-underline-offset:4px}
+nav,.flex,.axis,.data-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{font-size:13px;color:var(--sea);border-bottom:1px solid var(--line);padding-bottom:12px}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:700;line-height:1.24;text-wrap:balance}
+h1 span,h2 span{white-space:nowrap}h1{font-family:ui-serif,"Noto Serif CJK SC",serif;font-size:clamp(32px,5vw,55px);margin:25px 0 16px;letter-spacing:-.025em}
+h2{font-size:clamp(23px,3.3vw,30px);margin:4px 0 14px}h3{font-size:18px;margin:8px 0}
+p{margin:12px 0;max-width:49em}p.intro{font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:44em}
+section{margin-top:38px}section + section{border-top:1px solid var(--line);padding-top:29px}
+.kicker{color:var(--sea);font-size:13px;font-weight:650;letter-spacing:.08em}
+figure{margin:19px 0 12px;background:var(--card);border-radius:14px;padding:clamp(14px,3.3vw,30px)}
+select,button{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:9px 11px;max-width:100%;font:inherit;font-size:16px;min-height:44px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--sea);color:var(--card);font-weight:650}
+label{cursor:pointer;display:flex;align-items:center;gap:7px;min-height:44px}
+input{accent-color:var(--sea)}input[type=checkbox]{width:18px;height:18px}
+.controls{display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap;margin:4px 0 20px}
+.controls label{font-size:15px}.controls select{min-width:130px}
+.panel{display:grid;gap:21px;margin:25px 0 8px}
+.axis,.small,figcaption,.note,summary,footer{font-size:14px;color:var(--muted)}
+.axis{gap:0;font-size:12px}.metric{font-variant-numeric:tabular-nums}
+.track{height:15px;background:var(--track);position:relative;margin-top:7px}.fill{background:var(--sea);height:100%}
+.data-title strong{font-size:19px;color:var(--sea)}.data-title{line-height:1.35}
+.data-title span{font-weight:600}.bar small{color:var(--muted);font-size:13px}
+figcaption{margin-top:17px}.highlight{font-weight:650;color:var(--warm)}
+details{padding:12px 0;border-top:1px solid var(--line);margin-top:19px}
+summary{font-weight:600;color:var(--sea);cursor:pointer;padding:6px 0}details p,li{font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0 16px}
+td,th{padding:10px 4px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+#clock{width:100%;min-height:42px;margin:0}
+.cell{display:flex;align-items:center;justify-content:center;background:var(--faint);min-height:53px;text-align:center;padding:6px}
+#timeline{position:relative;display:grid;gap:8px;padding:6px 0}
+.tape{display:flex;gap:0;background:var(--faint);height:26px}.tape .insert{background:var(--warm)}
+.tick{background:var(--ink);width:2px;position:absolute;top:0;bottom:0;pointer-events:none}
+.key{display:inline-block;width:14px;height:10px;margin-right:5px;background:var(--faint)}.key.insert{background:var(--warm)}
+#frame{font-size:23px;color:var(--sea);font-weight:700}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.actions{margin:8px 0 15px;display:flex;gap:6px;flex-wrap:wrap}.actions button{font-size:14px}
+.linkrow{padding:12px 0;border-bottom:1px solid var(--line)}
+.linkrow h3{margin:2px 0}.linkrow p{margin:3px 0 7px}
+footer{border-top:2px solid var(--ink);margin-top:36px;padding-top:12px}
+code{font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}b{font-weight:650}
+@media(max-width:540px){main{padding-top:16px}nav{font-size:12px}.small,figcaption,.note{font-size:13px}.data-title{font-size:15px}td,th{font-size:13px;padding:9px 2px}.two{gap:7px}.cell{font-size:14px}.panel{gap:15px}.controls{margin-bottom:7px} h3{font-size:17px}.controls label{flex-wrap:wrap}.actions{gap:5px}}
+@media print{body{background:white;color:black}figure,section{break-inside:avoid}main{padding:12px}.controls,.actions{display:none}}
+</style>
+<main>
+<nav><b>ai-video　/　制片研究</b><span>2026 · 12 · 29</span></nav>
+<header>
+<h1>画面更漂亮，<span>动作也更好吗？</span></h1>
+<p class="intro">同一段描述，两条回片。选画面时你想留甲，选动作时却想留乙。我们复算了 400 组提示词的公开人评，研究哪些判断应该分开做，再用同一条时间线试两种剪法。</p>
+</header>
+<section>
+<div class="kicker">01　选片</div>
+<h2>两项都分出高下时，<span>有多少分歧？</span></h2>
+<p>画质与动作选出不同版本的有 <b>1,758 对</b>。只看两项都分出高下的 7,623 对，占 <span class="highlight">23.1%</span>。把动作换成对原始提示词的符合程度，分歧更大。</p>
+<figure class="metric">
+<div class="controls">
+<label>统计单位
+<select id="weight"><option value="pairs">按比较对</option><option value="prompts">每条提示词等权</option></select></label>
+<label><input id="ties" type="checkbox">把平票也计入分母</label>
+</div>
+<div class="axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+<div id="bars" class="panel" aria-live="polite"></div>
+<figcaption id="barNote"></figcaption>
+<details><summary>样本如何清理，换种算法还成立吗？</summary>
+<p>使用 <a href="https://huggingface.co/datasets/KlingTeam/VideoGen-RewardBench/tree/89761f427d55c9b84ec1d0899e250ae85678ceae">VideoGen-RewardBench 固定版本</a>。论文与简介的样本规模大于该文件，按实得 CSV 的 25,234 行复算。按相同提示词、无序文件对去重。第 466 与 467 条总评冲突，两条都排除。第 975 条缺总评，也排除。余下 <b>25,231 对</b>，对应 4,691 个不同视频路径、12 个模型。这些记录共享提示和候选，不能当成 25,231 名独立观众。</p>
+<p>数据集简介将 TA 写成时间对齐，字段说明和<a href="https://arxiv.org/abs/2501.13918">论文</a>均定义成文本对齐，本文采用后者。两个维度一个选甲、一个选乙才算明确分歧。分别筛选，因此各行分母不同。平票既不算选中了同一个版本，也不算选了不同版本。</p>
+<p>对提示词做固定哈希分半，两半的画质与动作分歧分别为 23.8% 和 22.3%。每次拿掉涉及某一个模型的所有比较，分歧在 22.0% 到 25.2% 之间。等权区间来自 2,000 次按整条提示词重采样，只描述当前题集的波动。不能外推到新模型、特定题材或平台流量。</p>
+</details></figure>
+<p>在这 1,758 对里，再按第三个判断分组。<b>总评更常跟着哪一边走，取决于哪些判断恰好一致。</b> 这些都是同一组标注里的关联，无法据此推断评审先看了哪一项。</p>
+<table><thead><tr><th>更符合提示词</th><th>总评选画质方</th><th>选动作方</th><th>平票</th></tr></thead><tbody id="side"></tbody></table>
+<p class="note">第二份材料采用 <a href="https://huggingface.co/datasets/TIGER-Lab/VideoFeedback/tree/4557cb71595098e68790bb35253225c2fe797dcf/test">VideoFeedback 的测试标注</a>，共 680 条。按本次分析自设的 3 分界线，258 条画质达到 3 分或 4 分，其中 106 条文本对齐低于 3 分，78 条时间连续性低于 3 分。两组可重叠。这里用的是单条四分制，不能把它与上面的成对比例直接比较。</p>
+</section>
+<section>
+<div class="kicker">02　调度</div>
+<h2>把最难的选择留给导演</h2>
+<div class="linkrow"><h3>动作要演出对方还想做什么</h3><p><a href="https://cgworld.jp/article/202508-bfs-3.html">Orange 的动作制作记录</a>里，双方的手已经贴合，加入一瞬抵抗才更能看出谁占主动。<a href="https://www.thepaper.cn/newsDetail_forward_33415767">王珉浩的导演访谈</a>也强调接招者要有自己的反应。只看接触误差，两个版本都可以合格。</p><p><b>可验证的选择</b>　保持接触时间和手部目标，换成顶住或退让。看肩髋、落脚和双方恢复顺序，再让首看者复述谁失去了下一次机会。</p></div>
+<div class="linkrow"><h3>把生成素材的长度和镜头长度分开</h3><p><a href="https://docs.cloud.google.com/gemini/platform/models/veo/3-1-generate">Veo 的时长限制</a>说明不同模式下可制作时长不同。<a href="https://note.com/chihirodesign/n/n5f59583c620d">CHIHIRO 的制作日志</a>同时记录了从一条素材里选多个角度，以及从多次制作里拼接动作。<a href="https://arxiv.org/abs/2609.08275">CutCraft 预印本</a>记录了生成器对指定切点和声音先后的执行局限。</p><p><b>可验证的选择</b>　独立镜有更多余量。合拍可以减少计划原片长度。两条路都要回读实际动作和切点，不能拿计划当效果。</p></div>
+<p class="note">另一种可直接从元数据验证的损失来自画幅与时钟。去重后的 4,691 条视频路径有 5 种帧率，其中 2,717 条的元数据不是 24 fps。固定为 24 fps 的项目应在转换前声明哪些原始帧必须留下。这是文件记录统计，未解码这 4,691 条视频。</p>
+<div class="linkrow"><h3>信息提前一拍，理解可能完全不同</h3><p><a href="https://www.sciencedirect.com/science/article/pii/S0010027711001259">事件补全实验</a>发现，后续画面可以让人记得自己看见了片中省略的接触。<a href="https://dhkim16.github.io/chart-caption-takeaway/pdf/paper.pdf">图表与说明文字实验</a>提示，显眼区域和文案会争夺注意。前者是短事件刺激，后者是折线图，都不能直接当作短视频留存规律。</p><p><b>可验证的选择</b>　剧情片可以让人先听见再猜。知识演示需要让观众分清“亲眼看到”和“根据结果推断”。两种目标决定了哪些帧必须保留。</p></div>
+</section>
+<section>
+<div class="kicker">03　剪辑实验</div>
+<h2>同一次开关声，两种揭晓时间</h2>
+<p>下面是剪辑表的示意。24 fps，声音在第 32 帧。两版都只替换了 16 帧坏画面周围的内容，未改声音。试试把指针放在第 32 到 37 帧之间。</p>
+<figure class="metric">
+<div class="flex"><label for="clock">当前显示帧</label><output id="frame"></output></div>
+<input id="clock" type="range" min="20" max="45" step="1" value="32" aria-label="当前显示帧">
+<div class="axis"><span>F20</span><span>F45</span></div>
+<div id="timeline">
+<div class="tape"><span style="width:7.692%"></span><span class="insert" style="width:30.769%"></span><span style="width:23.077%"></span><span class="insert" style="width:30.769%"></span></div>
+<div class="tape"><span style="width:7.692%"></span><span class="insert" style="width:61.538%"></span></div><div class="tick" id="tick"></div>
+</div>
+<div class="flex small"><span><i class="key"></i>原镜，看灯</span><span><i class="key insert"></i>插镜，看开关</span></div>
+<div class="actions"><button data-step="31">响声前</button><button data-step="32">声音响起</button><button data-step="38">延后揭晓</button></div>
+<div class="two" aria-live="polite"><div><b>上轨 · 同步</b><div class="cell" id="now"></div></div><div><b>下轨 · 延后</b><div class="cell" id="later"></div></div></div>
+<figcaption id="point"></figcaption>
+</figure>
+<p>主片在 F22–26 和 F36–37 有问题。同步版在 F32–35 显示结果，延后版在 F38 才切回。若结果必须连续可见至少六帧，同步版就无解。对讲解片可以保护证据，对故事可以延后揭晓。算法不能替作者判断插镜有没有泄露答案。</p>
+</section>
+<section>
+<div class="kicker">04　从标注到试片</div>
+<h2>先听观众怎样说，再给选项</h2>
+<p><a href="https://www.pewresearch.org/writing-survey-questions/">Pew 的问卷设计方法</a>指出问题和选项顺序会影响回答。每人只贡献一个版本的首看。先写下自由复述，接着选一个答案或“看不清”，看完两版再分别比较画面、动作与偏好。前两步分别衡量回忆与提示后的选择。</p>
+<p>两版一个完整段落，用中性文件名，平衡播放顺序。改镜头时保持声音相同。试画外声时保持画面相同。旧观众、播放中断、未收回答卷和不确定的回答分开记。首看结果只做本批次比较。若某版让人更愿意看，却让更多人弄错关键原因，回到揭晓时机或信息遮挡处修改。</p>
+<details><summary>本地命令与证据边界</summary>
+<p>从仓库根目录运行 <code>python _lib/studio.py P screen pack brief.json --slots 4 --out out/first</code>。由主创建立两版对照。使用 <code>screen report</code> 读回本地答卷，按实际播放顺序还原偏好。没有自动联络观众或上传数据。</p>
+<p>本页的总数来自公开元数据。剪辑示意来自原创建模用例。不含真人试片结论、商业模型出片提升、账号收益或完播率结果。数据复算脚本为 <code>tools/review_evidence.py</code>。</p>
+</details>
+</section>
+<footer>ai-video · 本地研究页　/　仅包含汇总记录，交互均在设备上完成</footer>
+</main>
+<script id="counts" type="application/json">{"pair_sha256":"5a5777a4c6880f52470787c4d5a9abad7f7d85c29a2a2d24333599246fc78b12","score_sha256":"f98892e7ac8a7b03999e4a8d0aafca36cb456522dee1cadfc7afba93ba377ee1","pairs":{"records":25234,"repeated":[466,467],"invalid":[975],"included":25231,"fps_counts":{"8.0":400,"16.0":795,"24.0":1974,"25.0":400,"30.0":1122},"inconsistent_media":0,"prompts":400,"paths":4691,"models":12,"comparisons":{"VQ-MQ":{"decisive":7623,"split":1758,"proportion":0.23061786698150336,"tied":{"both_tied":9253,"one_tied":8355},"prompt_equal":{"n":320,"mean":0.23862116774193265,"range95":[0.21306030355161748,0.26398115515323267]},"all_prompt_equal":{"n":400,"mean":0.06897005183124369,"range95":[0.060692856804048664,0.0780057682143438]},"prompt_halves":[0.23763360676112355,0.22277777777777777],"omit_one_model":[0.22023130803062388,0.2519988155167308]},"VQ-TA":{"decisive":10482,"split":5022,"proportion":0.47910704064109905,"tied":{"one_tied":10954,"both_tied":3795},"prompt_equal":{"n":370,"mean":0.4903485747124788,"range95":[0.4639681606550178,0.5165318073078644]},"all_prompt_equal":{"n":400,"mean":0.1981412609650255,"range95":[0.18282596688410643,0.2130033878427774]},"prompt_halves":[0.4784277879341865,0.4798483639265762],"omit_one_model":[0.4575404376784015,0.49701195219123506]},"MQ-TA":{"decisive":7734,"split":3769,"proportion":0.4873286785621929,"tied":{"one_tied":13511,"both_tied":3986},"prompt_equal":{"n":347,"mean":0.4958220164892008,"range95":[0.4674184057375102,0.5245723888542384]},"all_prompt_equal":{"n":400,"mean":0.14964201624575899,"range95":[0.13744967155341428,0.1626868207024457]},"prompt_halves":[0.49925705794947994,0.47429653679653677],"omit_one_model":[0.46530612244897956,0.5067627168479859]},"VQ-Overall":{"decisive":12337,"split":2250,"proportion":0.18237821188295372,"tied":{"one_tied":9592,"both_tied":3302},"prompt_equal":{"n":370,"mean":0.1715149296762135,"range95":[0.15687266086367999,0.18623054514335652]},"all_prompt_equal":{"n":400,"mean":0.08838124369574224,"range95":[0.08061143017592873,0.09668975462925317]},"prompt_halves":[0.18270875447053336,0.18201828648831697],"omit_one_model":[0.1761466052473463,0.20050785291074955]}},"visual_motion_split":{"tie":{"motion":219,"visual":132,"tie":33},"visual":{"visual":500,"motion":178,"tie":34},"motion":{"motion":546,"tie":32,"visual":84}}},"scores":{"n":680,"prompts":671,"thresholds":[{"visual_at_least":2,"n":469,"below_3":{"temporal consistency":202,"text-to-video alignment":212,"factual consistency":214}},{"visual_at_least":3,"n":258,"below_3":{"temporal consistency":78,"text-to-video alignment":106,"factual consistency":88}},{"visual_at_least":4,"n":27,"below_3":{"temporal consistency":3,"text-to-video alignment":12,"factual consistency":1}}]},"exact_prompt_overlap":0}</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el("counts").textContent).pairs;
+const pairNames={"VQ-MQ":"画质与动作","VQ-TA":"画质与提示词符合度","MQ-TA":"动作与提示词符合度","VQ-Overall":"画质与总评"};
+const n=x=>x.toLocaleString("en-US"), pct=x=>(x*100).toFixed(1)+"%";
+function bars(){
+  const equal=el("weight").value==="prompts", all=el("ties").checked;
+  el("bars").replaceChildren();
+  for (const [id,r] of Object.entries(data.comparisons)){
+    const group=all?r.all_prompt_equal:r.prompt_equal;
+    const base=all?data.included:r.decisive;
+    const rate=equal?group.mean:r.split/base;
+    const box=document.createElement("div");box.className="bar";
+    const header=document.createElement("div");header.className="data-title";
+    const title=document.createElement("span");title.textContent=pairNames[id];
+    const figure=document.createElement("strong");figure.textContent=pct(rate);
+    header.append(title,figure);
+    const track=document.createElement("div");track.className="track";
+    const fill=document.createElement("div");fill.className="fill";fill.style.width=pct(rate);
+    track.append(fill);
+    const note=document.createElement("small");
+    note.textContent=equal?group.n+" 组提示词 · 重采样中间 95% 范围 "+group.range95.map(pct).join(" – "):
+      n(r.split)+" 对意见相反 / "+n(base)+" 对"+(all?"（含平票）":"（两项都分出高下）");
+    box.append(header,track,note);el("bars").append(box);
+  }
+  el("barNote").textContent=(all?"分母包含至少一项平票的比较，分子仍只算明确选了相反版本的次数。":"两项都分出高下才计入分母。")+
+    (equal?"每条有可用比较的提示词贡献相同权重。":"同一提示词下有更多候选，可能获得更大权重。");
+}
+el("weight").onchange=el("ties").onchange=bars;bars();
+for(const [k,title] of [["visual","画质方"],["motion","动作方"],["tie","两者平票"]]){
+  const stats=data.visual_motion_split[k];const tr=document.createElement("tr");
+  for(const value of [title,stats.visual,stats.motion,stats.tie]){
+    const td=document.createElement("td");td.textContent=value;tr.append(td);
+  }
+  el("side").append(tr);
+}
+function frame(){
+  const f=Number(el("clock").value);
+  el("frame").textContent="F"+f+" · "+(f/24).toFixed(3)+" 秒";
+  el("tick").style.left=(100*(f-20+.5)/26)+"%";
+  const label=alt=>alt?(f===32?"开关动作 · 响":"开关特写"):(f<32?"灯没亮":f===32?"灯亮 · 响":"灯已亮");
+  el("now").textContent=label((f>=22&&f<30)||(f>=36&&f<44));el("later").textContent=label(f>=22&&f<38);
+  el("point").textContent=f<32?"同一条音轨，尚未到第 64,000 个采样。":f<38?
+    "同步版已给出结果，延后版还没有显示亮灯。":"两版都已给出结果，首次露出相差 6 帧，即 250 毫秒。";
+  document.querySelectorAll("[data-step]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.step===f)));
+}
+document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{el("clock").value=b.dataset.step;frame()});
+el("clock").oninput=frame;frame();
+</script>
+</html>

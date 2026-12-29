@@ -8,6 +8,12 @@
 
 [动作研究台、九张分析表与实操手册](docs/staging/research/README.md) · [跨平台案例](docs/staging/CrossPlatform.md) · [选工具和写提示词](docs/staging/ToolChoices.md) · [返工复盘](docs/staging/RehearsalLessons.md)
 
+## 一段画面里，作者和观众看见了什么
+
+[选片研究与数据复算](docs/PRODUCTION_RESEARCH.md) · [交互研究页](docs/review-study.html) · [两版首看和比较](docs/SCREENING.md)
+
+`screen pack` 可以用两份本地剪辑准备匿名顺序的初看和比较页。`screen report` 将第一次选择和看完两版后的偏好分开统计。全程离线。
+
 ## 跑通第一组检查
 
 准备 Python 3.11 或以上版本和 Node.js 22 或以上版本。在终端执行以下命令。Windows 也可以用 `py -3` 启动 Python。
