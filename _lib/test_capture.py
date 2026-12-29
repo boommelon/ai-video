@@ -90,7 +90,7 @@ class CaptureTest(unittest.TestCase):
                                                    end_frame_exclusive=start+6))
         self.assertEqual(req["overlays"][0]["frame"], 4)
         self.assertEqual(req["action"]["beats"][1]["output_frame"], 3)
-        self.assertIn(dict(name="contact", frame=start+3, visible="contact"), cap["events"])
+        self.assertIn(dict(name="contact", frame=start+3, visible="contact", source="action.beats"), cap["events"])
         self.assertEqual(req["shot"]["action"]["beats"]["contact"]["frame"], 3)
 
     def test_observation_moves_source_without_changing_edit(self):

@@ -48,7 +48,7 @@ def from_edit(doc, aspect, project):
     for i, s in enumerate(edit["shots"]):
         visual = {k:v for k,v in (source[i] if source else {}).items()
                   if k not in {"start_s","end_s","start_frame","end_frame","duration_frames","duration_s",
-                               "out_t0","out_t1","t","t0","t1","stampT"}}
+                               "out_t0","out_t1","t","t0","t1","stampT","local_events"}}
         start, count = s["start"], s["end"] - s["start"]
         marks = [dict(e, frame=e["frame"] - start) for e in s["events"]]
         shots.append(dict(shot_id=s["id"], subject_action=s["description"],
@@ -60,7 +60,7 @@ def from_edit(doc, aspect, project):
 def load(root, name):
     spec = read(root, name)
     if extra := spec.keys() - set("board timeline project_id aspect_ratio backends assets shots "
-                                  "limits depends_on post_layers".split()):
+                                  "limits depends_on post_layers guides".split()):
         raise ValueError(f"unknown production keys: {sorted(extra)}")
     if ("board" in spec) == ("timeline" in spec):
         raise ValueError("provide exactly one of board or timeline")
@@ -71,8 +71,20 @@ def load(root, name):
             raise ValueError("use the original board before media selection")
     else:
         board = from_edit(read(root, spec["timeline"]), spec["aspect_ratio"], spec["project_id"])
+    if "guides" in spec:
+        # Loading an old config against a new rehearsal must not keep the old motion.
+        from stage_guides import bind_guides
+        expected = dict(assets={}, shots={s["shot_id"]: {} for s in board["shots"]})
+        bind_guides(root, board, expected, spec["guides"])
+        for sid, item in expected["shots"].items():
+            key, = item["refs"]
+            if (spec.get("assets", {}).get(key) != expected["assets"][key] or
+                    key not in spec.get("shots", {}).get(sid, {}).get("refs", [])):
+                raise ValueError(f"{sid}: stale stage guide, initialize from the current board")
     # Quantize absolute boundaries once. Keep the same frame grid through action review and export.
-    hz = board["fps"]
+    hz = board.get("fps")
+    if type(hz) not in (int, float) or not math.isfinite(hz) or hz <= 0:
+        raise ValueError("expected positive fps")
     for i, (start, end) in enumerate(frame_ranges(board)):
         shot = board["shots"][i]
         if not i and start:
@@ -158,6 +170,14 @@ def keys(request, model):
             beat.pop("output_frame")
     for k in ("out_t0","out_t1","t0","t1","start_frame","end_frame","stampT"):
         shot.pop(k, None)
+    # recut records the same shot's position in the preceding edit, not a media trim.
+    visual = shot.get("visual")
+    origin = visual.get("origin") if isinstance(visual, dict) else None
+    if (isinstance(origin, dict) and origin.keys() == {"shot", "start", "end"}
+            and origin["shot"] == shot["shot_id"]
+            and type(origin["start"]) is int and type(origin["end"]) is int and origin["start"] >= 0
+            and origin["end"] - origin["start"] == req["duration_frames"]):
+        visual.pop("origin")
     req.update(shot=shot, model=model)
     for field in ("seed", "random_seed", "take"):
         req["controls"].pop(field, None)

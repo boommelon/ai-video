@@ -1,11 +1,15 @@
 """Project an edit onto its display clock. No media, model or account required."""
 from __future__ import annotations
 
+from bisect import bisect_right
 import hashlib
 import json
 import math
 
-from timeline_guard import output_interval
+if __package__:
+    from .timeline_guard import output_interval
+else:
+    from timeline_guard import output_interval
 
 
 def _number(x, field):
@@ -113,6 +117,93 @@ def _cuts(doc, fps, total):
     return result
 
 
+def _points(doc, cuts):
+    events = doc.get("events", {})
+    if not isinstance(events, dict):
+        raise ValueError("events must map names to seconds")
+    for name, t in events.items():
+        yield name, t, {}
+    for key, time, label, default in (("beats", "t", "kind", "beat"),
+                                      ("audioDrops", "t0", "purpose", "silence")):
+        rows = doc.get(key, [])
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError(f"expected {key} list of objects")
+        for row in rows:
+            if key == "beats" and time not in row:  # Vibe storyboard rows
+                continue
+            yield row.get(label, default), row.get(time), dict(source=key)
+    for _, _, _, row in cuts:
+        if "stampT" in row:
+            yield "stamp", row["stampT"], dict(source="stampT")
+
+
+def _event_grid(doc, hz, ranges):
+    """Respect a board's rounded frame ranges or the native edit's cut rules."""
+    total = ranges[-1][1] if ranges else None
+    for key in ("total_frames", "durationFrames"):
+        if key in doc:
+            frames = _integer(doc[key], key)
+            if total is not None and total != frames:
+                raise ValueError(f"{key} disagrees with frame count")
+            total = frames
+    durations = {_number(doc[k], k) for k in ("durationSec", "total_duration_s") if k in doc}
+    if len(durations) > 1:
+        raise ValueError("conflicting durations")
+    seconds = next(iter(durations), None)
+    if seconds is not None:
+        length = seconds * hz
+        if total is None:
+            total = math.floor(length + .5)
+        elif abs(total - length) > .500001:
+            raise ValueError("duration disagrees with frame count")
+    if total == 0:
+        raise ValueError("empty timeline")
+    if ranges is None:
+        cuts = _cuts(doc, hz, total)
+    else:
+        cuts = [(row["shot_id"], a, b, row) for row, (a, b) in zip(doc["shots"], ranges, strict=True)]
+        for sid, a, b, row in cuts:
+            for key, boundary in (("start_frame", a), ("end_frame", b)):
+                if key in row and _integer(row[key], key) != boundary:
+                    raise ValueError(f"{sid}: {key} disagrees with shot clock")
+    return cuts, seconds if seconds is not None else cuts[-1][2] / hz
+
+
+def project_events(doc, hz, ranges=None):
+    """Project global seconds once, keeping existing frame marks on their own shot."""
+    cuts, end = _event_grid(doc, hz, ranges)
+    stops = [b for _, _, b, _ in cuts]
+    marks = [[] for _ in cuts]
+    for name, t, extra in _points(doc, cuts):
+        t = _number(t, name)
+        if t >= end:
+            raise ValueError(f"{name}: event outside edit at {t}s")
+        f = min(stops[-1] - 1, round(t * hz))
+        i = bisect_right(stops, f)
+        marks[i].append(dict(name=name, frame=f - cuts[i][1], **extra))
+    for (sid, a, b, row), local in zip(cuts, marks, strict=True):
+        supplied = row.get("local_events", [])
+        if not isinstance(supplied, list):
+            raise ValueError(f"{sid}: expected local_events list")
+        local.extend(supplied)
+        action = row.get("action")
+        if isinstance(action, dict):
+            beats = action.get("beats", {})
+            if not isinstance(beats, dict) or not all(isinstance(b, dict) for b in beats.values()):
+                raise ValueError(f"{sid}: expected named action beats")
+            for name, beat in beats.items():
+                local.append(dict(name=name, frame=beat.get("frame"), visible=beat.get("visible"),
+                                  source="action.beats"))
+        for event in local:
+            name = event.get("name") if isinstance(event, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f"{sid}: expected nonempty event name")
+            if _integer(event.get("frame"), name) >= b - a:
+                raise ValueError(f"{sid}: {name} outside shot")
+        local.sort(key=lambda e: (e["frame"], e["name"], json.dumps(e, sort_keys=True)))
+        yield sid, a, b, row, local
+
+
 def compile_edit(doc, *, fps=None):
     """Return half-open frame ranges, visible text and editorial marks by shot."""
     original = doc
@@ -120,30 +211,6 @@ def compile_edit(doc, *, fps=None):
     hz = _integer(doc.get("fps", fps if fps is not None else 30), "fps")
     if hz < 1 or (fps is not None and hz != fps):
         raise ValueError("timeline and episode fps disagree")
-    total = doc.get("total_frames", doc.get("durationFrames"))
-    seconds = doc.get("durationSec", doc.get("total_duration_s"))
-    if seconds is not None:
-        length = _number(seconds, "duration") * hz
-        if total is None:
-            total = math.floor(length + .5)
-        elif abs(_integer(total, "frame count") - length) > .500001:
-            raise ValueError("duration disagrees with frame count")
-    if total is not None and not _integer(total, "frame count"):
-        raise ValueError("empty timeline")
-    cuts = _cuts(doc, hz, total)
-    total = cuts[-1][2]
-    marks = [(k, t) for k, t in doc.get("events", {}).items()]
-    marks.extend((b.get("kind", "beat"), b["t"]) for b in doc.get("beats", []) if "t" in b)
-    marks.extend((b.get("purpose", "silence"), b["t0"]) for b in doc.get("audioDrops", []))
-    for sid, a, b, row in cuts:
-        if "stampT" in row:
-            marks.append(("stamp", row["stampT"]))
-    events = []
-    for name, t in marks:
-        f = round(_number(t, name)*hz)
-        if t >= (seconds if seconds is not None else total / hz):
-            raise ValueError(f"{name}: event outside edit at F{f}")
-        events.append({"name": name, "frame": min(total-1, f)})
     cues = []
     for c in doc.get("cues") or doc.get("subtitles") or doc.get("dialogue") or []:
         start = _number(c.get("t0", c.get("start_s")), "cue start")
@@ -152,20 +219,14 @@ def compile_edit(doc, *, fps=None):
             raise ValueError("reversed or empty cue")
         cues.append((math.ceil(start*hz-1e-9), math.ceil(end*hz-1e-9), c["text"], c.get("speaker")))
     shots = []
-    for sid, a, b, row in cuts:
-        local = [e for e in events if a <= e["frame"] < b]
+    for sid, a, b, row, local in project_events(doc, hz):
         action = row.get("action")
-        if isinstance(action, dict):
-            for name, beat in action.get("beats", {}).items():
-                f = a + _integer(beat["frame"], name)
-                if f >= b:
-                    raise ValueError(f"{sid}: {name} outside shot")
-                local.append({"name": name, "frame": f, "visible": beat.get("visible")})
         shots.append(dict(id=sid, start=a, end=b, description=row.get("subject_action")
                           or row.get("label") or row.get("scene") or (action if isinstance(action, str) else ""),
                           cues=[dict(text=text, speaker=speaker, start=max(x,a)-a, end=min(y,b)-a)
                                 for x, y, text, speaker in cues if x < b and y > a],
-                          events=sorted(local, key=lambda e: e["frame"])))
+                          events=[dict(e, frame=a + e["frame"]) for e in local]))
+    total = shots[-1]["end"]
     return {"fps": hz, "frames": total, "timeline_sha256": _signature([hz, total, original]), "shots": shots}
 
 

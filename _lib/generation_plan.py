@@ -9,12 +9,12 @@ import re
 
 if __package__:
     from .action_board import frame_ranges
-    from .capture import plan_capture
+    from .capture import plan_capture, validate_handles
     from .shotlist_gate import validate_shotlist
     from .vibe_preview import digest, fingerprint
 else:
     from action_board import frame_ranges
-    from capture import plan_capture
+    from capture import plan_capture, validate_handles
     from shotlist_gate import validate_shotlist
     from vibe_preview import digest, fingerprint
 
@@ -235,10 +235,17 @@ def compile_plan(board: dict, spec: dict, root: Path) -> dict:
         raise ValueError(f"unknown shot IDs: {sorted(extra)}")
     anchor = _fields(board.get("consistency_anchor", {}), None, "consistency_anchor")
     actions = {a["shot_id"]: a for a in report.get("action_board", {}).get("shots", [])}
+    if __package__:
+        from .edit_map import project_events
+    else:
+        from edit_map import project_events
     cache, identities, results = {}, {}, []
-    for shot, (start, stop) in zip(board["shots"], frame_ranges(board), strict=True):
-        sid = shot["shot_id"]
+    for sid, start, stop, shot, events in project_events(board, board["fps"], list(frame_ranges(board))):
+        if events:  # Preserve the exact request for legacy boards without marks.
+            shot = dict(shot, local_events=events)
         need = _fields(choices.get(sid, {}), "backend refs controls overlays prompt handles", sid)
+        if "handles" in need:
+            validate_handles(need["handles"])
         backend = need.get("backend", "")
         if "backend" in need and not _name(backend):
             raise ValueError(f"{sid}: invalid backend")

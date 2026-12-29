@@ -26,6 +26,8 @@ def register(sub):
     stage.add_argument("--drawings", type=int, help="Optional exact pose budget")
     stage.add_argument("--max-hold", type=int, default=3)
     stage.add_argument("--out", help="New directory for offline rehearsal")
+    stage.add_argument("--guides", action="store_true", help="Export per-shot motion JSON and SVG sheets")
+    stage.add_argument("--guide-video", action="store_true", help="Include guides and silent per-shot MP4s")
     stage.add_argument("--sound", action="store_true", help="Render dry stereo contacts")
     stage.add_argument("--maps", nargs="+", type=int, help="Export overhead diagrams for frames")
     stage.add_argument("--stills", nargs="+", type=int, help="Export before, after and controls for frames")
@@ -160,9 +162,14 @@ def _stage(project, args):
     else:
         from stage_bundle import compile_stage
 
-    if not args.out and (args.passes or args.stills or args.sound or args.maps):
+    video = getattr(args, "guide_video", False)
+    guides = getattr(args, "guides", False) or video
+    if not args.out and (args.passes or args.stills or args.sound or args.maps or guides):
         raise ValueError("media export needs --out")
-    bundle = compile_stage(read(project,args.scene), *args.size, drawings=args.drawings,
+    if guides and any(Path(p).is_absolute() for p in (args.scene, args.brief, args.out) if p):
+        raise ValueError("use project-relative paths for guides")
+    scene = read(project,args.scene)
+    bundle = compile_stage(scene, *args.size, drawings=args.drawings,
                            max_hold=args.max_hold)
     direction = None
     if args.brief:
@@ -189,6 +196,13 @@ def _stage(project, args):
     if not args.out:
         return summary
     with export_dir(project,args.out) as folder:
+        if guides:
+            if __package__:
+                from .stage_guides import export_guides
+            else:
+                from stage_guides import export_guides
+            names = export_guides(folder, bundle, plan, scene["directing"].get("bodies", ()), video=video)
+            summary["guides"] = {k:(Path(args.out)/name).as_posix() for k,name in names.items()}
         if direction:
             _write_direction(direction,folder)
         render.save_json(folder/"shotlist.json",plan)

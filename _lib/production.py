@@ -281,16 +281,17 @@ def initialize(root, name, args):
         raise ValueError("expected distinct shot IDs")
     spec.update(shots=shots, backends={}, assets={}, depends_on={}, post_layers={},
                 limits=dict(per_shot=2, total=2*len(shots)))
-    if args.handles is not None:
+    if getattr(args, "handles", None) is not None:
         if min(args.handles) < 0:
             raise ValueError("expected nonnegative --handles")
         for shot in shots.values():
             shot["handles"] = args.handles
-    if args.guides:
+    if getattr(args, "guides", None):
         if not args.board:
             raise ValueError("--guides requires the exported stage --board")
         from stage_guides import bind_guides
         bind_guides(root, board, spec, args.guides)
+        spec["guides"] = args.guides
     dest = local(root, name)
     with stage_outputs([dest]) as staged:
         staged[dest].write_bytes(encoded(spec))

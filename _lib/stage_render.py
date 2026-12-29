@@ -143,14 +143,17 @@ def _ffmpeg():
     return ff
 
 
-def _encode(bundle, path, image):
+def _encode(bundle, path, image, *, comment=None):
     w, h = bundle["width"], bundle["height"]
     if w % 2 or h % 2:
         raise ValueError("use even dimensions for H.264")
     args = [_ffmpeg(), "-v","error","-nostdin","-n","-f","rawvideo","-pix_fmt","rgb24",
             "-s", f"{w}x{h}", "-framerate",str(bundle["fps"]),"-i","-","-an",
             "-c:v","libx264","-threads","2","-crf","15","-preset","veryfast",
-            "-pix_fmt","yuv420p","-movflags","+faststart",str(path)]
+            "-pix_fmt","yuv420p","-movflags","+faststart"]
+    if comment:
+        args.extend(["-metadata", f"comment={comment}"])
+    args.append(str(path))
     with subprocess.Popen(args, stdin=subprocess.PIPE) as enc:
         # Cuts pin both adjacent drawings. A held drawing has the same ink
         # and camera, including when a pose budget is used.

@@ -17,15 +17,16 @@ def _marks(request):
                 or type(frame) is not int or not 0 <= frame < length):
             raise ValueError(f"{request['shot_id']}: invalid local event")
         yield event
-    for beat in (request.get("action") or {}).get("beats", []):
-        yield dict(name=beat["phase"], frame=beat["local_frame"], visible=beat["visible"])
+
+
+def validate_handles(handles):
+    if (not isinstance(handles, list) or len(handles) != 2
+            or any(type(v) is not int or v < 0 for v in handles)):
+        raise ValueError("handles must be [minimum head frames, minimum tail frames]")
 
 
 def plan_capture(request, handles, durations, issues):
     """Only explicit handles opt in. All authored times in request remain edit-local."""
-    if (not isinstance(handles, list) or len(handles) != 2
-            or any(type(v) is not int or v < 0 for v in handles)):
-        raise ValueError("handles must be [minimum head frames, minimum tail frames]")
     head, tail = handles
     fps, length = request["fps"], request["duration_frames"]
     minimum = head + length + tail
@@ -48,7 +49,8 @@ def plan_capture(request, handles, durations, issues):
     events = [dict(mark, frame=mark["frame"] + start) for mark in _marks(request)]
     overlays = [dict(layer, frame=layer["frame"] + start,
                      end_frame_exclusive=layer["end_frame_exclusive"] + start)
-                for layer in request["overlays"]]
+                for layer in request["overlays"] if type(layer.get("frame")) is int
+                and type(layer.get("end_frame_exclusive")) is int]
     prompt = (f"原速连续拍摄 {count} 帧，{fps:g} fps。保留区间 [{start},{stop})，"
               f"前 {start} 帧自然进入，后 {count-stop} 帧延续动作。"
               "以下镜长和相对时间以保留区间第一帧为起点。"

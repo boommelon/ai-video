@@ -171,6 +171,14 @@ class _View:
     center: tuple
 
 
+def blocker(eye, frame, key, bodies):
+    """First authored capsule intersecting this centre sightline, if any."""
+    for a, b, radius in bodies:
+        if key not in (a, b) and _gap(eye, frame[key], frame[a], frame[b]) <= radius:
+            return a, b
+    return None
+
+
 def _view(lens, frame, focus, contacts, bodies, axis, size, checks):
     guard = contacts.copy() if checks else contacts
     for a, b, ra, rb, minimum in checks:
@@ -200,12 +208,10 @@ def _view(lens, frame, focus, contacts, bodies, axis, size, checks):
         ):
             return f"{k} outside frame or insufficient margin"
         points[k] = lens.uv(x, y, z)
-        for a, b, radius in bodies:
-            if k not in (a, b) and _gap(lens.eye, p, frame[a], frame[b]) <= radius:
-                if k in guard:
-                    return f"{k} blocked by {a}/{b}"
-                hidden += 1
-                break
+        if blocked := blocker(lens.eye, frame, k, bodies):
+            if k in guard:
+                return f"{k} blocked by {blocked[0]}/{blocked[1]}"
+            hidden += 1
 
     us, vs = zip(*(points[k] for k in focus))
     center = ((max(us) + min(us)) / 2, (max(vs) + min(vs)) / 2)
