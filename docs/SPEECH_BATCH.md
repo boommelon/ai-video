@@ -1,5 +1,7 @@
 # Studio 语音批次
 
+需要让声音、切镜和字幕落在指定的那次发音上，见[跟着第二次「开」点亮画面](SPEECH_MARKS.md)。
+
 `python _lib/studio.py PROJECT tts` 沿用原入口。测试只运行 `python _lib/test_speech_batch.py`，标准库即可，传输、命令执行与模型输出均由替身提供。
 
 ## 复用范围

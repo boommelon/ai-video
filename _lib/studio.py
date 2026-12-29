@@ -612,12 +612,23 @@ def _synth_apple_tech_bgm(out_path: pathlib.Path, dur_s: float, bpm: float = 104
 
 
 def _audio_files(proj, ep):
+    from production_spec import local
     from speech_batch import validate_chunks
-    validate_chunks((ep.get("tts") or {}).get("chunks") or [])
     cfg = ep.get("audio") or {}
     style = cfg.get("bgm_style") or ("none" if ep.get("design_mode") in ("blank", "adaptive")
                                      else "apple_tech")
     chunks = (ep.get("tts") or {}).get("chunks") or []
+    validate_chunks(chunks)
+    root = proj.resolve()
+    for key in ("external_bgm_wav", "speech_marks", "master_wav", "public_wav"):
+        if key in cfg and (cfg[key] or key == "speech_marks"):
+            local(root, cfg[key])
+    if not chunks and ("speech_marks" in cfg or any(
+            isinstance(item.get("match" if key == "cues" else "anchor"), dict)
+            for key in ("beats", "segments", "sfx", "cues") for item in cfg.get(key, []))):
+        raise ValueError("Speech marks require speech chunks")
+    for chunk in chunks:
+        local(root, f"audio/chunks/{chunk['id']}.wav")
     if not chunks and not cfg.get("external_bgm_wav") and style == "none" and not cfg.get("sfx"):
         return {}
     files = {"master": proj / cfg.get("master_wav", f"audio/mix_{ep['id']}.wav"),
@@ -625,10 +636,14 @@ def _audio_files(proj, ep):
              "timeline": proj / "src/timeline.json",
              **{k: proj / f"audio/stems/{k}.wav" for k in ("voice", "music", "sfx")}}
     if chunks:
-        for name in ("voice_clean.wav", "voice_metrics.json", "char_stamps.json"):
+        if "speech_marks" not in cfg:
+            files["voice_metrics.json"] = proj / "audio/voice_metrics.json"
+        for name in ("voice_clean.wav", "char_stamps.json"):
             files[name] = proj / "audio" / name
     if style == "apple_tech" and not cfg.get("external_bgm_wav"):
         files["synth"] = proj / f"audio/bgm_{ep['id']}.wav"
+    for path in files.values():
+        local(root, path.relative_to(proj).as_posix())
     return files
 
 
@@ -637,12 +652,14 @@ def _audio_input(proj, ep):
     external = cfg.get("external_bgm_wav")
     chunks = (ep.get("tts") or {}).get("chunks") or []
     inputs = {name: sha256_file(HERE / name) for name in
-              ("studio.py", "build_proto_audio.py", "dialogue_duck.py", "narrative_templates.py", "mix_timeline.py")}
+              ("studio.py", "build_proto_audio.py", "speech_marks.py", "dialogue_duck.py",
+               "narrative_templates.py", "mix_timeline.py")}
     return sha256_json({
         "engine": inputs,
         "episode": {k: ep.get(k) for k in ("id", "title", "fps", "width", "height",
                                                "design_mode", "tts", "audio")},
         "external": sha256_file(proj / external) if external else None,
+        "marks": sha256_file(proj / cfg["speech_marks"]) if "speech_marks" in cfg else None,
         "chunks": {c["id"]: sha256_file(proj / "audio/chunks" / (c["id"] + ".wav")) for c in chunks},
     })
 
@@ -705,6 +722,10 @@ def _mix_stale(proj, ep, previous):
 
 
 def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
+    from production_spec import local
+    proj = proj.resolve()
+    for name in ("episode.json", "state.json", "src/timeline.json", "audio/chunks"):
+        local(proj, name)
     ep = load_episode(proj)
     outputs = _audio_files(proj, ep)
     stages = load_state(proj)["stages"]
@@ -721,15 +742,15 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
     state = proj / "state.json"
     targets = [*outputs.values(), state]
     sources = [proj / "episode.json", *(proj / "audio/chunks").glob("*.wav")]
-    external = (ep.get("audio") or {}).get("external_bgm_wav")
-    if external:
-        sources.append(proj / external)
+    cfg = ep.get("audio") or {}
+    sources.extend(proj / cfg[k] for k in ("external_bgm_wav", "speech_marks") if cfg.get(k))
     resolved = {p.resolve() for p in targets}
     if len(resolved) != len(targets) or any(p.resolve() in resolved for p in sources):
         raise ValueError("Mix outputs must not overlap each other or project sources")
     from edit_map import compile_edit
-    spec = proj / (ep.get("production") or {}).get("spec", "production.json")
-    linked = spec.is_file() and (proj / read_json(spec).get("timeline", "")).resolve() == outputs["timeline"].resolve()
+    spec = local(proj, (ep.get("production") or {}).get("spec", "production.json"))
+    ref = read_json(spec).get("timeline") if spec.is_file() else None
+    linked = bool(ref and local(proj, ref) == outputs["timeline"].resolve())
     picture = PictureEdit(outputs["timeline"], previous, linked=linked)
     with stage_outputs(targets, replace=True) as stage:
         timeline = _mix_episode(proj, ep, outputs, stage)
@@ -739,9 +760,15 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
             current = compile_edit(timeline)
             if current["shots"] != original["shots"]:
                 raise ValueError("Mix would change the edited shots or events")
+        elif timeline.get("segments") or timeline.get("beats"):
+            # Never publish an edit whose final anchored scene has no exposure,
+            # or whose segment order cannot be consumed by Studio itself.
+            compile_edit(timeline)
         write_json(stage[outputs["timeline"]], timeline)
         hashes = {k: sha256_file(stage[p]) for k, p in outputs.items()}
-        if hashes["master"] != hashes["public"] or inputs != _audio_input(proj, load_episode(proj)):
+        latest = load_episode(proj)
+        if (hashes["master"] != hashes["public"] or outputs != _audio_files(proj, latest)
+                or inputs != _audio_input(proj, latest)):
             raise RuntimeError("Mix inputs changed during the run. Run audio again.")
         rec = {"status": "done", "input_sha": inputs, "files": hashes, "lufs": timeline["lufs"],
                "duration_s": timeline["durationSec"], "master_sha": hashes["master"],
@@ -753,6 +780,7 @@ def cmd_audio(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
 
 def _mix_episode(proj, ep, outputs, stage):
     import build_proto_audio as BPA
+    from production_spec import read
 
     audio_cfg = ep.get("audio") or {}
     blank = ep.get("design_mode") in ("blank", "adaptive")
@@ -766,22 +794,51 @@ def _mix_episode(proj, ep, outputs, stage):
     public_wav = outputs["public"]
     tts_cfg = ep.get("tts") or {}
     chunks_arg = [(c["id"], c["text"], NT.resolve_chunk_prosody(tts_cfg, c)[2]) for c in tts_chunks]
-    cue_specs = [(c["match"], c["display"], c.get("highlights", [])) for c in audio_cfg.get("cues", [])]
-
+    marks = None
+    if "speech_marks" in audio_cfg:
+        marks = read(proj.resolve(), audio_cfg["speech_marks"])
+        if not isinstance(marks, dict):
+            raise ValueError("Expected a speech_marks object")
     voice_out, dur_total, cues, find_t = BPA.build_voice_and_align(
         str(proj),
         chunks_arg,
-        cue_specs,
+        audio_cfg.get("cues", []),
         pause_policy=audio_cfg.get("pause_policy"),
         lead_in_sec=float(audio_cfg.get("lead_in_sec", 0.12)),
         target_dur=audio_cfg.get("target_dur_s"),
+        fps=int(ep.get("fps", 30)),
+        speech_marks=marks,
         output_dir=stage[proj / "audio/voice_clean.wav"].parent if tts_chunks else None,
     )
 
+    def speech_time(item, t):
+        if "lead_s" in item and "offset" in item:
+            raise ValueError("Use either lead_s or offset")
+        delta = item.get("lead_s", item.get("offset", 0))
+        if type(delta) not in (int, float):
+            raise ValueError("Expected a speech offset in seconds")
+        at = t - delta if "lead_s" in item else t + delta
+        if not 0 <= at < dur_total or round(at * BPA.SR_MIX) >= round(dur_total * BPA.SR_MIX):
+            raise ValueError(f"Speech event outside timeline: {item}")
+        return round(at * BPA.SR_MIX) / BPA.SR_MIX
+
+    def anchored(item):
+        if item.keys() & {"fixed_t", "t", "seg", "segment", "fallback_t"}:
+            raise ValueError(f"Conflicting speech anchor: {item}")
+        return speech_time(item, find_t(item["anchor"], None))
+
     segments = []
+    speech_segments = set()
     seg_ts: dict[str, float] = {}
     for seg in audio_cfg.get("segments", []):
-        if "fixed_t" in seg:
+        if seg["id"] in seg_ts:
+            raise ValueError(f"duplicate shot id: {seg['id']}")
+        if isinstance(seg.get("anchor"), dict):
+            t_val = anchored(seg)
+            if not segments and t_val > 0:
+                raise ValueError("First scene is already visible at F0. Add an opening scene before the speech anchor.")
+            speech_segments.add(seg["id"])
+        elif "fixed_t" in seg:
             t_val = float(seg["fixed_t"])
         elif seg.get("anchor"):
             raw_t = find_t(seg["anchor"], float(seg.get("fallback_t", 0.0)))
@@ -800,12 +857,16 @@ def _mix_episode(proj, ep, outputs, stage):
         )
 
     def resolve_t(item: dict[str, Any]) -> float:
+        if isinstance(item.get("anchor"), dict):
+            return anchored(item)
         if "t" in item:
             return float(item["t"])
         if "seg" in item or "segment" in item:
             key = item.get("segment", item.get("seg"))
             if key not in seg_ts or item.get("seg", key) != key:
                 raise ValueError(f"Unknown or conflicting segment: {item}")
+            if key in speech_segments:
+                return speech_time(item, seg_ts[key])
             return round(seg_ts[key] + float(item.get("offset", 0.0)), 3)
         if "anchor" in item:
             return round(find_t(item["anchor"], float(item.get("fallback_t", 0.0))) + float(item.get("offset", 0.0)), 3)
@@ -815,6 +876,12 @@ def _mix_episode(proj, ep, outputs, stage):
         {"t": resolve_t(b), "strength": float(b.get("strength", 0.9)), "kind": b.get("kind", "accent")}
         for b in audio_cfg.get("beats", [])
     ]
+    fps = int(ep.get("fps", 30))
+    last_frame = int(dur_total * fps + .5) - 1
+    for b, event in zip(audio_cfg.get("beats", []), beats, strict=True):
+        if (isinstance(b.get("anchor"), dict) or b.get("seg", b.get("segment")) in speech_segments):
+            if event["t"] * fps > last_frame + 1e-9:
+                raise ValueError("Speech beat after last visible frame. Extend the tail or move the beat earlier.")
     sfx_events = []
     for s in audio_cfg.get("sfx", []):
         ev = {k: v for k, v in s.items() if k not in ("seg", "segment", "anchor", "fallback_t", "offset")}
@@ -856,7 +923,7 @@ def _mix_episode(proj, ep, outputs, stage):
         "fps": int(ep.get("fps", 30)),
         "width": int(ep.get("width", 1920)),
         "height": int(ep.get("height", 1080)),
-        "durationSec": round(dur_total, 3),
+        "durationSec": dur_total if tts_chunks else round(dur_total, 3),
         "audioFile": public_wav.relative_to(proj / "public").as_posix(),
         "hasAudio": True,
         "lufs": lufs,

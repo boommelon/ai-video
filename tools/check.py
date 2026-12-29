@@ -78,6 +78,7 @@ def main() -> int:
             env["CHROME_PATH"] = str(find_chrome())
         except FileNotFoundError as exc:
             parser.error(str(exc))
+        checks.append([node, "_lib/test_acoustic_timeline.cjs"])
         checks.append([py, "b-vibe/story-workflow/idea-to-vibe/test_workflow.py", "--full"])
     for command in checks:
         print("+", *command, flush=True)
