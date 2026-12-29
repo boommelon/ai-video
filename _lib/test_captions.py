@@ -56,8 +56,9 @@ class Captions(unittest.TestCase):
             plan, mapping = B006 / "timeline_plan_v2.json", Path(tmp) / "sounds.json"
             mapping.write_text(json.dumps([dict(event="uturn_blinker", duration_s=1.65, text="转向灯滴答三声"),
                                            dict(event="quiet_exhale", duration_s=1.45, text="轻轻呼出一口气")]))
-            subprocess.run([sys.executable, str(ROOT / "_lib/studio.py"), str(B006), "captions",
-                            "--timeline", plan.name, "--sounds", str(mapping), "--out", str(dest)],
+            (Path(tmp) / plan.name).write_bytes(plan.read_bytes())
+            subprocess.run([sys.executable, str(ROOT / "_lib/studio.py"), tmp, "captions",
+                            "--timeline", plan.name, "--sounds", mapping.name, "--out", dest.name],
                            check=True, capture_output=True)
             text = dest.read_text(encoding="utf-8")
             self.assertEqual(text.count(" --> "), 18)

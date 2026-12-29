@@ -1,6 +1,7 @@
 """Build optional WebVTT from the edit clock, without modifying the picture."""
 import argparse
 from html import escape
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from caption_layout import Cue, PROFILES, paginate
 from edit_map import normalize_timeline
 from media_tools import stage_outputs
+from vibe_preview import digest
 
 
 def _time(value):
@@ -30,7 +32,7 @@ def _stamp(ms):
     return f"{hours:02}:{minutes:02}:{seconds:02}.{millis:03}"
 
 
-def _render(timeline, sounds, layout, stamps):
+def _render(timeline, sounds, layout, stamps, avoid=None):
     """Keep dialogue overlaps, adding only explicitly authored sound labels."""
     if not isinstance(timeline, dict) or (sounds is not None and not isinstance(sounds, list)):
         raise ValueError("Expected a timeline object and an optional list of sounds")
@@ -95,10 +97,13 @@ def _render(timeline, sounds, layout, stamps):
         raise ValueError("No captions. Supply timed text or describe the relevant sounds.")
     rows.sort(key=lambda cue: cue.start)
     if layout is None:
-        if stamps is not None:
-            raise ValueError("Use --layout with --stamps")
+        if stamps is not None or avoid is not None:
+            raise ValueError("Use --layout with --stamps or --avoid")
         pages = [(cue.start, cue.end, cue.speaker + cue.text, "") for cue in rows]
         report = None
+    elif avoid is not None:
+        from caption_placement import place_captions
+        pages, report = place_captions(rows, layout, stamps, avoid, timeline)
     else:
         pages, report = paginate(rows, layout, stamps)
     text = "WEBVTT\n\n" + "".join(
@@ -108,27 +113,59 @@ def _render(timeline, sounds, layout, stamps):
     return text, report
 
 
-def webvtt(timeline: dict, sounds: list | None = None, *, layout=None, stamps=None) -> str:
+def webvtt(timeline: dict, sounds: list | None = None, *, layout=None, stamps=None, avoid=None) -> str:
     """Return plain WebVTT by default. Request a layout to paginate long lines."""
-    return _render(timeline, sounds, layout, stamps)[0]
+    return _render(timeline, sounds, layout, stamps, avoid)[0]
 
 
 def export(timeline: Path, output: Path, sounds: Path | None = None, *, replace=False,
-           layout=None, stamps: Path | None = None):
+           layout=None, stamps: Path | None = None, avoid: Path | None = None):
+    inputs = [p for p in (timeline, sounds, stamps, avoid) if p is not None]
     if output.suffix.lower() != ".vtt" or any(
-        output.resolve() == src.resolve() for src in (timeline, sounds, stamps) if src is not None
+        output.resolve() == src.resolve() or output.exists() and output.samefile(src) for src in inputs
     ):
         raise ValueError("Pick a separate .vtt destination")
-    labels = json.loads(sounds.read_text(encoding="utf-8-sig")) if sounds else []
-    if labels is None:
-        raise ValueError("Expected a list of sound labels")
-    clock = json.loads(stamps.read_text(encoding="utf-8-sig")) if stamps else None
-    if stamps and clock is None:
-        raise ValueError("Expected character stamps")
-    text, report = _render(json.loads(timeline.read_text(encoding="utf-8-sig")), labels, layout, clock)
+    before = {}
+
+    def load(path):
+        if path is None:
+            return None
+        data = path.read_bytes()
+        before[path] = hashlib.sha256(data).hexdigest()
+        doc = json.loads(data.decode("utf-8-sig"))
+        if doc is None:
+            raise ValueError(f"{path.name}: unexpected null input")
+        return doc
+
+    regions = load(avoid)
+    if isinstance(regions, dict) and "screen" in regions:
+        from vibe_preview import fingerprint
+        if not avoid.name.endswith(".picture.json"):
+            raise ValueError("use the original .picture.json receipt")
+        picture = avoid.with_suffix("").with_suffix(".mp4")
+        if picture.is_symlink() or digest(picture) != regions.get("sha256"):
+            raise ValueError("picture no longer matches the layout")
+        if fingerprint(regions["screen"]) != regions.get("screen_sha256"):
+            raise ValueError("screen layout changed")
+        before[picture] = regions["sha256"]
+        regions = regions["screen"]
+    text, report = _render(load(timeline), load(sounds), layout, load(stamps), regions)
     with stage_outputs([output], replace=replace) as files:
         files[output].write_text(text, encoding="utf-8", newline="\n")
+        if any(digest(path) != sha for path, sha in before.items()):
+            raise ValueError("source changed during caption export")
     return report
+
+
+def command(project, args):
+    from production_spec import local
+    output = local(project, args.out)
+    if (project / args.out).is_symlink():
+        raise ValueError("choose a non-symlink output")
+    paths = {name: local(project, value) for name in ("timeline", "sounds", "stamps", "avoid")
+             if (value := getattr(args, name)) is not None}
+    report = export(output=output, layout=args.layout, replace=args.replace, **paths)
+    return {"captions": str(output), **({"layout": report} if report else {})}
 
 
 def main():

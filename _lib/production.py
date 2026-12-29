@@ -321,7 +321,10 @@ def add_commands(parser):
 
 
 def camera_path(root, regions, board):
+    automatic = any(layer.get("avoid") for shot in board["shots"] for layer in shot.get("post_layers", []))
     if not regions:
+        if automatic:
+            raise ValueError("post layers with avoid need --regions with the protected subjects")
         return None
     from framing import plan_framing, source_edit
     spec = read(root, regions)
@@ -338,6 +341,9 @@ def camera_path(root, regions, board):
         raise ValueError(f"framing conflict: {plan['errors'][:3]}")
     if len(plan["views"]) != end:
         raise ValueError(f"expected {end} camera frames")
+    if any(shot.get("post_layers") for shot in board["shots"]):
+        from production_layers import arrange
+        plan["screen"] = arrange(board, root, dict(spec, cuts=cuts[:-1]), plan)
     return plan
 
 
@@ -401,9 +407,11 @@ def command(root, args):
             raise ValueError("picture inputs changed during render")
         if previous and previous != (digest(out), digest(receipt)):
             raise ValueError("previous picture changed during render")
-        staged[receipt].write_bytes(encoded(dict(board=board, frames=n, size=args.size,
-                                                  camera_sha=fingerprint(camera),
-                                                  sha256=digest(staged[out]), needs_visual_review=True)))
+        info = dict(board=board, frames=n, size=args.size, camera_sha=fingerprint(camera),
+                    sha256=digest(staged[out]), needs_visual_review=True)
+        if camera and "screen" in camera:
+            info.update(screen=camera["screen"], screen_sha256=fingerprint(camera["screen"]))
+        staged[receipt].write_bytes(encoded(info))
     return dict(picture=args.out, frames=n, silent=True, needs_visual_review=True)
 
 
@@ -433,8 +441,17 @@ def picture_issue(root, episode):
         if not receipt.is_file() or not picture.is_file():
             return "missing production picture or receipt"
         info = json.loads(receipt.read_bytes())
+        camera = camera_path(root, cfg.get("regions"), board)
+        if camera and "screen" in camera and "screen" not in info and not any(
+                layer.get("avoid") for shot in board["shots"] for layer in shot["post_layers"]):
+            # Fixed plates on old renders predate the optional screen-space receipt.
+            camera.pop("screen")
+        if camera and "screen" in camera:
+            expected = fingerprint(camera["screen"])
+            if expected != info.get("screen_sha256") or expected != fingerprint(info.get("screen")):
+                return "production layout is stale"
         if (info.get("board") != board or info.get("sha256") != digest(picture)
-                or info.get("camera_sha") != fingerprint(camera_path(root, cfg.get("regions"), board))
+                or info.get("camera_sha") != fingerprint(camera)
                 or info.get("size") != [episode["width"],episode["height"]]
                 or info.get("frames") != sum(s["duration_frames"] for s in board["shots"])
                 or episode["fps"] != board["fps"]):

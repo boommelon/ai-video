@@ -1576,6 +1576,7 @@ def main() -> None:
     captions.add_argument("--timeline", default="src/timeline.json")
     captions.add_argument("--sounds")
     captions.add_argument("--layout", choices=("portrait", "landscape"))
+    captions.add_argument("--avoid", metavar="JSON", help="Keep pages clear of framing regions")
     captions.add_argument("--stamps", help="Character timestamps relative to the project")
     captions.add_argument("--out", default="out/captions.vtt")
     captions.add_argument("--replace", action="store_true")
@@ -1663,15 +1664,10 @@ def main() -> None:
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
             ap.error(str(exc))
     elif args.cmd == "captions":
-        from captions import export
+        from captions import command
         try:
-            report = export(proj / args.timeline, proj / args.out, proj / args.sounds if args.sounds else None,
-                            replace=args.replace, layout=args.layout,
-                            stamps=proj / args.stamps if args.stamps else None)
-            res = {"captions": str(proj / args.out)}
-            if report:
-                res["layout"] = report
-        except (ValueError, OSError, TypeError, KeyError) as exc:
+            res = command(proj, args)
+        except (ValueError, OSError, TypeError, KeyError, RuntimeError, AttributeError) as exc:
             ap.error(str(exc))
     elif args.cmd == "research-check":
         from research_gate import check

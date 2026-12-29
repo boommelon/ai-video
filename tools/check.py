@@ -38,6 +38,7 @@ def main() -> int:
         [py, "_lib/test_edit_map.py"],
         [py, "_lib/test_recut.py"],
         [py, "_lib/test_captions.py"],
+        [py, "_lib/test_caption_placement.py"],
         [py, "_lib/test_generation_plan.py"],
         [py, "_lib/test_framing.py"],
         [py, "_lib/test_speech_batch.py"],

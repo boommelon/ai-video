@@ -60,7 +60,7 @@ def _boundaries(text, cue):
     yield len(text)
 
 
-def _pages(cue, limit):
+def _pages(cue, limit, width=_width):
     """Find the least fragmented one/two-line pagination over legal breaks."""
     text = cue.speaker + cue.text
     boundaries = [0, *_boundaries(text, cue)]
@@ -71,7 +71,7 @@ def _pages(cue, limit):
             stop = boundaries[j]
             raw = text[start:stop]
             value = raw.rstrip()
-            size = sum(map(_width, value))
+            size = sum(map(width, value))
             if "\n" in value or size > limit * 2:
                 break
             # Prefer a breath over an arbitrary mid-phrase wrap.
@@ -160,10 +160,11 @@ def _cuts(cue, pages, clock):
     return cuts, "estimated"
 
 
-def paginate(rows, profile, stamps=None):
+def timed_pages(rows, profile, stamps=None, *, width=_width):
+    """Keep source identity and preferred lane until all pages have their clocks."""
     if not isinstance(profile, str) or profile not in PROFILES:
         raise ValueError("Expected portrait or landscape layout")
-    limit, settings, lanes = PROFILES[profile]
+    limit, _, lanes = PROFILES[profile]
     clock = _clock(stamps) if stamps is not None else None
     report = dict(profile=profile, cues=len(rows), splits=[], fast=[])
     busy = [0] * len(lanes)
@@ -174,7 +175,7 @@ def paginate(rows, profile, stamps=None):
         if slot is None:
             raise ValueError(f"{cue.source}: more than three simultaneous captions")
         busy[slot] = cue.end
-        pages = _pages(cue, limit)
+        pages = _pages(cue, limit, width)
         cuts = []
         if len(pages) > 1:
             if cue.sound:
@@ -188,6 +189,13 @@ def paginate(rows, profile, stamps=None):
             if cps > 9:
                 report["fast"].append(dict(source=cue.source, start_ms=start, end_ms=end,
                                            cells_per_second=round(cps, 2)))
-            out.append((start, end, page, f" line:{lanes[slot]}% {settings} align:center"))
+            out.append((start, end, page, cue.source, slot))
     report["pages"] = len(out)
     return sorted(out, key=lambda row: row[0]), report
+
+
+def paginate(rows, profile, stamps=None):
+    out, report = timed_pages(rows, profile, stamps)
+    _, settings, lanes = PROFILES[profile]
+    return [(a, b, text, f" line:{lanes[slot]}% {settings} align:center")
+            for a, b, text, _, slot in out], report
