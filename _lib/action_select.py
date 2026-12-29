@@ -153,7 +153,7 @@ def _choose(groups, conflicts):
     return max(frontier, key=lambda p: p[:2])[2]
 
 
-def select(plan, reviews, root, sheets=None):
+def select(plan, reviews, root, sheets=None, *, roll_windows=None):
     shots = _board(plan)
     if not isinstance(reviews, dict) or reviews.get("plan_sha256") != fingerprint(plan):
         raise ValueError("分镜版本不符，请按新计划核对动作和切点")
@@ -162,7 +162,7 @@ def select(plan, reviews, root, sheets=None):
         raise ValueError("takes must be a non-empty list")
     by_id = {s["shot_id"]: s for s in shots}
     groups = {k: [] for k in by_id}
-    rejected, conflicts, seen = [], [], set()
+    rejected, conflicts, seen = [], [], {}
     for i, row in enumerate(rows, 1):
         if not isinstance(row, dict) or not _text(row.get("shot_id")) or row["shot_id"] not in groups:
             raise ValueError(f"takes[{i - 1}]: unknown action shot")
@@ -173,9 +173,23 @@ def select(plan, reviews, root, sheets=None):
         except (ValueError, OSError) as exc:
             rejected.append({"shot_id": sid, "file": row.get("file"), "reason": str(exc)})
             continue
-        if row["sha256"] in seen:
-            raise ValueError("每条候选请用独立原片，重复文件需先按镜头拆开")
-        seen.add(row["sha256"])
+        # Only the production ledger can attest that distinct members of a
+        # single roll share one file. A repeated candidate is still an error.
+        prior = seen.setdefault(row["sha256"], [])
+        for old_id, old in prior:
+            if sid == old_id or not roll_windows or not {sid, old_id} <= roll_windows.keys():
+                raise ValueError("每条候选请用独立原片，重复文件需先按镜头拆开")
+            if roll_windows[sid][0] != roll_windows[old_id][0]:
+                raise ValueError("重复文件不属于同一次多镜拍摄")
+            for key, take in ((sid, candidate), (old_id, old)):
+                locked = roll_windows[key][1]
+                if (locked["sha256"], locked["start"], locked["stop_exclusive"]) != (
+                        row["sha256"], take["start"], take["stop"]):
+                    raise ValueError(f"{key}: reviewed roll window differs from its accepted frames")
+            left, right = (old, candidate) if by_id[old_id]["index"] < by_id[sid]["index"] else (candidate, old)
+            if left["stop"] > right["start"]:
+                raise ValueError("overlapping or reversed roll windows")
+        prior.append((sid, candidate))
         groups[sid].append(candidate)
 
     path = _choose(groups.values(), conflicts)

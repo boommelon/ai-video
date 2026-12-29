@@ -33,7 +33,7 @@ def _marks(guide, drawing):
 
         shade = "#" + "".join(f"{int(color[i:i+2],16)*3//4:02x}" for i in (1,3,5))
 
-        def limb(a, b, radius, tone=color):
+        def limb(a, b, radius, tone=color, *, actor=actor, size=size):
             add(points[f"{actor}.{a}"], points[f"{actor}.{b}"], radius*size, tone)
 
         limb("Hip", "Chest", .075)

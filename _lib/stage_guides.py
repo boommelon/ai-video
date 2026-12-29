@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from itertools import groupby
+import json
 from math import dist
 from pathlib import Path
 
@@ -41,7 +42,8 @@ def _drawing(bundle, guide, bodies, source):
         start, end = event["start"], event["end"]
         active = start <= source < end
         if event["kind"] == "handoff":
-            owner = a if source < end else b
+            transfer = event.get("transfer", end)
+            owner = b if transfer is not None and source >= transfer else a
             props["prop."+event["id"]] = dict(width_m=event["width"], attached_to=owner,
                                                grips=[a, b] if active else [owner])
         if active:
@@ -67,6 +69,8 @@ def _guide(bundle, shot, sid, bodies):
             events.append(dict(id=event["id"], kind=event["kind"], a=event["a"], b=event["b"],
                                start=event["start"]-start, end=event["end"]-start,
                                normal=report["normal"]))
+            if "transfer" in event:
+                events[-1]["transfer"] = None if event["transfer"] is None else event["transfer"]-start
     guide = dict(schema="stage-motion/1", shot_id=sid, timebase="shot_local", fps=bundle["fps"],
                  width=bundle["width"], height=bundle["height"], camera=shot["camera"],
                  camera_name=shot["name"], actors=bundle["actors"], actor_order=actor_order(bundle),
@@ -105,6 +109,8 @@ def export_guides(folder, bundle, board, bodies, *, video=False):
     for i, shot in enumerate(bundle["shots"], 1):
         sid = f"S{i:02}"
         guide = _guide(bundle, shot, sid, bodies)
+        if "acting" in board["shots"][i-1]:
+            guide["acting"] = board["shots"][i-1]["acting"]
         stage_render.save_json(target/f"{sid}.json", guide)
         sheet(guide, target/f"{sid}.svg", shot["start"])
         if video:
@@ -121,8 +127,8 @@ def export_guides(folder, bundle, board, bodies, *, video=False):
     return names
 
 
-def bind_guides(root, board, spec, manifest_name):
-    """Verify the stage board and all assets before appending one motion ref per shot."""
+def _guide_assets(root, board, manifest_name, *, inspect_assets):
+    """Pin the full board, but let normal production verify files independently."""
     root = Path(root).resolve()
     if not manifest_name or Path(manifest_name).is_absolute():
         raise ValueError("expected project-relative guide manifest")
@@ -135,21 +141,43 @@ def bind_guides(root, board, spec, manifest_name):
     kind = next((k for k in ("json", "mp4") if pins.get(k) == sha), None)
     if not kind:
         raise ValueError("guide manifest does not match this stage board")
-    shots = spec["shots"]
-    if not plan["shots"] or set(shots) != {s["shot_id"] for s in plan["shots"]}:
-        raise ValueError("guide shot IDs differ from production shots")
-    expected = _manifest(plan, path.parent, kind)
-    if fingerprint(expected) != sha:
+    expected = (_manifest(plan, path.parent, kind) if inspect_assets else
+                json.loads(path.read_bytes()))
+    if fingerprint(expected) != sha or expected["board_sha256"] != fingerprint(plan):
         raise ValueError("guide board, cut or asset digest mismatch")
-    assets, refs = {}, {}
-    for item in expected["shots"]:
+    assets = {}
+    for i, item in enumerate(expected["shots"], 1):
         sid = item["shot_id"]
+        if sid != f"S{i:02}" or item["file"] != f"guides/{sid}.{kind}":
+            raise ValueError("unexpected guide file")
+        name = (path.parent/item["file"]).relative_to(root).as_posix()
+        assets[sid] = dict(file=name, role="motion", sha256=item["sha256"])
+    if not assets or set(assets) != {s["shot_id"] for s in plan["shots"]}:
+        raise ValueError("guide shot IDs differ from production shots")
+    return assets
+
+
+def validate_bindings(root, board, spec):
+    for sid, asset in _guide_assets(root, board, spec["guides"], inspect_assets=False).items():
+        key = f"motion-{sid}"
+        if (spec.get("assets", {}).get(key) != asset
+                or key not in spec.get("shots", {}).get(sid, {}).get("refs", [])):
+            raise ValueError(f"{sid}: stale stage guide, initialize from the current board")
+
+
+def bind_guides(root, board, spec, manifest_name):
+    """Verify all assets before appending one motion ref per shot."""
+    guides = _guide_assets(root, board, manifest_name, inspect_assets=True)
+    shots = spec["shots"]
+    if set(shots) != set(guides):
+        raise ValueError("guide shot IDs differ from production shots")
+    refs = {}
+    for sid in guides:
         key = f"motion-{sid}"
         if key in spec["assets"] or key in shots[sid].get("refs", []):
             raise ValueError(f"already bound: {key}")
-        name = (path.parent/item["file"]).relative_to(root).as_posix()
-        assets[key] = dict(file=name, role="motion", sha256=item["sha256"])
         refs[sid] = [*shots[sid].get("refs", []), key]
-    spec["assets"].update(assets)
+    spec["guides"] = manifest_name
     for sid, selected in refs.items():
+        spec["assets"][f"motion-{sid}"] = guides[sid]
         shots[sid]["refs"] = selected

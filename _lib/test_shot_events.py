@@ -142,6 +142,50 @@ class ShotEvents(unittest.TestCase):
             shifted["events"]["step"] += 1
             self.assertEqual([r["key"] for r in self.inspect(shifted, field)[1:]], [b["key"], c["key"]])
 
+    def test_recut_preserves_full_local_requirements_and_repeated_names(self):
+        self.spec["shots"].pop("S02")
+        events = [dict(name="catch",frame=f,source="author",visible="left") for f in (14,18)]
+        doc = dict(fps=24, durationFrames=24,shots=[dict(shot_id="S01",start_frame=0,end_frame=24,
+                   subject_action="take",local_events=events)],cues=[dict(id="a",text="take",t0=.5,t1=1)])
+        left = recut.plan(doc,cues=["a"])["timeline"]
+        self.assertEqual(left["shots"][0]["local_events"],[dict(e,frame=e["frame"]-12) for e in events])
+        self.assertEqual(left["events"],{})
+        bare = deepcopy(doc)
+        raw = bare["shots"][0]["local_events"] = [dict(frame=f,name="tap") for f in (3,7)]
+        cut = recut.plan(bare,shots=["S01"])["timeline"]
+        self.assertEqual(cut["shots"][0]["local_events"],raw)
+        self.assertEqual(cut["events"],{})
+        events[1]["visible"] = "right"
+        right = recut.plan(doc,cues=["a"])["timeline"]
+        self.assertNotEqual(self.inspect(left,"timeline")[0]["key"],self.inspect(right,"timeline")[0]["key"])
+
+    def test_equal_length_different_trims_cannot_reuse_one_another(self):
+        self.spec["shots"].pop("S02")
+        doc = dict(fps=24,durationFrames=48,segments=[dict(id="S01",t=0,label="toggle")],
+                   cues=[dict(id="a",text="on",t0=0,t1=1),dict(id="b",text="off",t0=1,t1=2)])
+        left, right = (recut.plan(doc,cues=[key])["timeline"] for key in "ab")
+        first = self.inspect(left,"timeline")[0]
+        second = self.inspect(right,"timeline")[0]
+        for cause in ("content","timing"):
+            self.assertNotEqual(first["repair"][cause],second["repair"][cause])
+        self.inspect(left,"timeline")
+        self.accept("S01",0)
+        self.assertEqual(self.inspect(right,"timeline")[0]["status"],"ready")
+        again = recut.plan(right,shots=["S01"])["timeline"]
+        self.assertEqual(again["shots"][0]["source_window"],dict(shot="S01",start=24,end=48))
+        self.assertEqual(self.inspect(again,"timeline")[0]["key"],self.inspect(right,"timeline")[0]["key"])
+        self.assertEqual(self.inspect(again,"timeline")[0]["status"],"ready")
+        left["shots"][0].pop("source_window")
+        right["shots"][0].pop("source_window")
+        self.assertNotEqual(self.inspect(left,"timeline")[0]["key"],self.inspect(right,"timeline")[0]["key"])
+
+    def test_spoken_beat_belongs_to_first_visible_frame(self):
+        doc = dict(fps=30, durationSec=1.2, segments=[dict(id="a",t=0),dict(id="b",t=.803333)],
+                   beats=[dict(kind="accent",t=.803333)])
+        a,b = compile_edit(doc)["shots"]
+        self.assertEqual(a["events"],[])
+        self.assertEqual(b["events"][0]["frame"],25)
+
     def test_action_and_legacy_requests_are_not_rewritten_in_place(self):
         board = stage()
         board.pop("events")

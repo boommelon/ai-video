@@ -178,7 +178,10 @@ def project_events(doc, hz, ranges=None):
         t = _number(t, name)
         if t >= end:
             raise ValueError(f"{name}: event outside edit at {t}s")
-        f = min(stops[-1] - 1, round(t * hz))
+        # DirectorDsl.beatPulse starts when t >= beat.t. An onset just after
+        # a display sample must not be attached to the preceding shot.
+        at = math.ceil(t*hz - 1e-9) if extra.get("source") == "beats" else round(t*hz)
+        f = min(stops[-1]-1, at)
         i = bisect_right(stops, f)
         marks[i].append(dict(name=name, frame=f - cuts[i][1], **extra))
     for (sid, a, b, row), local in zip(cuts, marks, strict=True):

@@ -52,7 +52,9 @@ def _check_spec(spec):
         _fields(spec.get(section, {}), None, section)
     for key, profile in spec.get("backends", {}).items():
         _fields(profile, "revision model controls fps aspects durations_s reference_durations_s "
-                "max_refs limits conflicts required", key)
+                "max_refs limits conflicts required max_shots", key)
+        if type(profile.get("max_shots", 1)) is not int or profile.get("max_shots", 1) < 1:
+            raise ValueError(f"{key}: expected positive integer max_shots")
         if not _name(profile.get("revision")) or not _name(profile.get("model", key)):
             raise ValueError(f"{key}: expected revision and valid model if supplied")
         supported = _list(profile.get("controls"), f"{key}.controls")
@@ -122,7 +124,7 @@ def _bind(root, asset, cache, issues):
     return {**asset, "sha256": cache[path]}
 
 
-def _check_backend(profile, request, issues, need):
+def check_capabilities(profile, request, issues):
     backend = request["backend"]
     if profile is None:
         issues.append(f"未登记后端 {backend}，请补充能力档案并绑定本镜")
@@ -153,6 +155,13 @@ def _check_backend(profile, request, issues, need):
     durations = profile.get("durations_s")
     if any(k in roles for k in ("character", "environment", "reference", "style", "object")):
         durations = profile.get("reference_durations_s", durations)
+    return durations
+
+
+def _check_backend(profile, request, issues, need):
+    durations = check_capabilities(profile, request, issues)
+    if profile is None:
+        return
     if "handles" in need:
         plan_capture(request, need["handles"], durations, issues)
     elif durations and not any(abs(d*request["fps"]-request["duration_frames"]) < 1e-6 for d in durations):

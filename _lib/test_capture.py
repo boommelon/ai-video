@@ -117,6 +117,40 @@ class CaptureTest(unittest.TestCase):
         self.save()
         self.assertFalse(prod.plan(self.root, self.name)["ready"])
 
+    def test_slip_cannot_move_baked_overlay_or_unpadded_first_frame(self):
+        from capture import trim
+        self.mode["durations_s"].append(.75)
+        self.asset("first")
+        req = self.plan()["request"]
+        with self.assertRaisesRegex(ValueError,"first"):
+            trim(req,96,matches=[("click",47)])
+        self.shot.update(refs=[],handles=[2,4])
+        self.asset("overlay")
+        self.shot["overlays"] = [dict(asset="overlay",frame=4,end_frame_exclusive=6,x=.5,y=.5)]
+        req = self.plan()["request"]
+        self.assertEqual(trim(req,96), (38,56))
+        with self.assertRaisesRegex(ValueError,"post_layers"):
+            trim(req,96,matches=[("click",47)])
+
+    def test_old_ledger_cannot_reuse_a_trim_that_discards_a_pinned_edge(self):
+        self.mode["durations_s"].append(.75)
+        self.asset("first")
+        self.save()
+        path = self.root/"return.mp4"
+        path.write_bytes(b"stub")
+        job = prod.claim(self.root,self.name,"one")["job"]
+        with patch.object(prod,"count_frames",return_value=48):
+            accepted = prod.accept(self.root,self.name,job,path.name,0,"marker")
+        old = dict(accepted["media"],start=5,stop_exclusive=23)
+        with prod.ledger(self.root,write=True) as db:
+            db.execute("UPDATE jobs SET media=? WHERE id=?", (json.dumps(old),job))
+        self.assertEqual(prod.plan(self.root,self.name)["shots"][0]["status"],"retrim")
+        with self.assertRaisesRegex(ValueError,"incomplete"):
+            prod.conform(self.root,self.name)
+        prod.revise(self.root,self.name,job,"restore start",start=0)
+        self.assertEqual(prod.conform(self.root,self.name)["shots"][0]["src_start_frame"],0)
+        self.assertEqual(prod.plan(self.root,self.name)["attempts"],1)
+
     def test_approved_edges_and_ambiguous_marks_cannot_be_slipped(self):
         self.shot["handles"] = [0, 0]
         self.asset("first")

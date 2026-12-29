@@ -115,9 +115,39 @@ def _audio_marks(doc, timeline, spans):
         timeline["audioDrops"] = drops
 
 
+def _parents(doc, edit):
+    """Recover the source rows for local metadata that is absent from paper-edit labels."""
+    doc = normalize_timeline(doc)
+    inputs = doc.get("shots") or doc.get("cuts") or doc.get("segments") or doc.get("beats") or []
+    if len(inputs) != len(edit["shots"]):
+        inputs = [{} for _ in edit["shots"]]
+    return {s["id"]:(s,row) for s,row in zip(edit["shots"],inputs,strict=True)}
+
+
+def _source_windows(parents, shots):
+    """Keep a stable, shot-local slice through trims, translations and later recuts."""
+    for shot in shots:
+        origin = shot["origin"]
+        parent, row = parents[origin["shot"]]
+        window = row.get("source_window")
+        if window is None:
+            window = dict(shot=parent["id"], start=0, end=parent["end"]-parent["start"])
+            # Older paper edits only knew the position in the preceding edit.
+            # Preserve that uncertainty rather than treating two equal trims as identical.
+            if "origin" in row:
+                window["legacy"] = row["origin"]
+        if not (isinstance(window, dict) and isinstance(window.get("shot"),str)
+                and type(window.get("start")) is int and type(window.get("end")) is int
+                and window["start"] >= 0 and window["end"]-window["start"] == parent["end"]-parent["start"]):
+            raise ValueError(f"{parent['id']}: invalid source_window")
+        delta = window["start"] - parent["start"]
+        shot["source_window"] = dict(window, start=origin["start"]+delta, end=origin["end"]+delta)
+
+
 def _project(doc, edit, lines, spans):
     """Map source shots, dialogue and point events onto a fresh zero-based clock."""
     hz = edit["fps"]
+    parents = _parents(doc, edit)
     frames = sum(s["end"] - s["start"] for s in spans)
     shots, cues, events = [], [], {}
     for region in spans:
@@ -134,8 +164,17 @@ def _project(doc, edit, lines, spans):
             shots.append(dict(id=shot["id"], label=shot["description"],
                               start_frame=a+offset, end_frame=b+offset,
                               origin=dict(shot=shot["id"], start=a, end=b)))
+            row = parents[shot["id"]][1]
+            local = [dict(e,frame=e["frame"]+shot["start"]) for e in row.get("local_events", [])]
             for event in shot["events"]:
                 if a <= event["frame"] < b:
+                    # A local visibility requirement must survive a paper edit.
+                    # Keep repeated names and all shot-specific fields together.
+                    if event in local or event.get("source") == "action.beats":
+                        if event in local:
+                            local.remove(event)
+                        shots[-1].setdefault("local_events", []).append(dict(event, frame=event["frame"]-a))
+                        continue
                     key = event["name"]
                     if key in events:
                         key = f"{key}@{event['frame']}"
@@ -154,6 +193,7 @@ def _project(doc, edit, lines, spans):
             taken.add(key)
             shot["id"] = key
         seen.add(key)
+    _source_windows(parents, shots)
     timeline = dict(fps=hz, durationFrames=frames, durationSec=frames / hz,
                     shots=shots, cues=cues, events=events)
     _audio_marks(doc, timeline, spans)

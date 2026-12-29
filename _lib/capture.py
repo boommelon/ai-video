@@ -25,11 +25,8 @@ def validate_handles(handles):
         raise ValueError("handles must be [minimum head frames, minimum tail frames]")
 
 
-def plan_capture(request, handles, durations, issues):
-    """Only explicit handles opt in. All authored times in request remain edit-local."""
-    head, tail = handles
-    fps, length = request["fps"], request["duration_frames"]
-    minimum = head + length + tail
+def capture_length(minimum, fps, durations, issues):
+    """Shortest supported whole-frame duration covering a take or a sequence."""
     count = minimum
     if durations:
         options = [d * fps for d in durations]
@@ -39,6 +36,17 @@ def plan_capture(request, handles, durations, issues):
             issues.append(f"含前后余量至少需要 {minimum} 帧，可选 {sorted(durations)} 秒无法整帧覆盖，"
                           "请调整余量、拆镜或更换后端")
             return
+    return count
+
+
+def plan_capture(request, handles, durations, issues):
+    """Only explicit handles opt in. All authored times in request remain edit-local."""
+    head, tail = handles
+    fps, length = request["fps"], request["duration_frames"]
+    minimum = head + length + tail
+    count = capture_length(minimum, fps, durations, issues)
+    if count is None:
+        return
     first, last = _edges(request)
     if (first and head) or (last and tail) or (first and last and count != length):
         issues.append("first / last 约束与入剪范围冲突，不能裁掉指定首尾帧")
@@ -87,8 +95,9 @@ def trim(request, frames, start=None, matches=None):
     stop = start + request["duration_frames"]
     if start < 0 or stop > frames:
         raise ValueError(f"short source: need [{start},{stop}), available [0,{frames})")
-    if capture:
-        first, last = _edges(request)
-        if (first and start) or (last and stop != frames):
-            raise ValueError("trim would discard pinned first / last reference")
+    first, last = _edges(request)
+    if (first and start) or (last and stop != frames):
+        raise ValueError("trim would discard pinned first / last reference")
+    if request["overlays"] and start != (capture["start"] if capture else 0):
+        raise ValueError("trim would move native overlays, reissue or move them to post_layers")
     return start, stop

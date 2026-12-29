@@ -62,6 +62,37 @@ class TakeIngest(MarkerFixture, unittest.TestCase):
         status = self.cli("plan")
         self.assertEqual((status["attempts"], status["shots"][0]["media"]["start"]), (1,0))
 
+    def test_observed_roll_to_cli_insert_and_conform(self):
+        from media_tools import find_ffmpeg
+        timeline = dict(fps=24,durationFrames=72,events={"touch":16/24,"pass":33/24,"close":49/24},
+                        segments=[dict(t=a/24,id=sid,label=sid)
+                                  for a,sid in zip([0,26,44],["a","b","c"])])
+        studio.write_json(self.root/"edit.json",timeline)
+        self.cli("init","--timeline","edit.json","--aspect","16:9","--handles","0","0")
+        path = self.root/"production.json"
+        spec = studio.read_json(path)
+        spec["backends"]["demo"] = dict(revision="v1",fps=[24],aspects=["16:9"],max_shots=3,
+                                         controls=[],durations_s=[4,6,8])
+        for s in spec["shots"].values():
+            s["backend"] = "demo"
+        studio.write_json(path,spec)
+        expected = self.cli("roll","a","b","c")
+        result = self.cli("roll","a","b","c","--claim","--expect",expected["plan_sha256"])
+        roll = self.root/"roll.mp4"
+        # The cuts as performed are two frames later than the planned source clock.
+        graph = ("color=black:size=64x36:rate=24,drawbox=color=white:t=fill:"
+                 "enable='eq(n,30)+eq(n,47)+eq(n,63)'")
+        subprocess.run([find_ffmpeg(),"-nostdin","-v","error","-f","lavfi","-i",graph,
+                        "-frames:v","96","-threads","1","-c:v","libx264",roll],check=True)
+        for sid,name,frame in zip("abc",timeline["events"],[30,47,63]):
+            self.cli("accept",result["jobs"][sid],roll.name,"--note","marker",
+                     "--match",name,str(frame))
+        self.cli("picture","--size","64","36","--out","selected.mp4")
+        with frames_at_rate(self.root/"selected.mp4",self.size,24,native_start=0) as read:
+            hits = [i for i in range(72) if read().getpixel((20,20))[0]>220]
+            self.assertIsNone(read())
+        self.assertEqual(hits,[16,33,49])
+
     def test_invalid_native_rate_and_untouched_source(self):
         self.cli("ingest", self.source.name, "--fps", "24", "--from-fps", "30",
                  "--size", "64", "36", "--out", "bad.mp4", error="fps")

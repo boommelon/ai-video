@@ -105,10 +105,10 @@ def compile_stage(scene, width, height, *, drawings=None, max_hold=3):
     """
     if any(type(x) is not int or x < 1 for x in (width, height)):
         raise ValueError("expected positive integer width and height")
-    frames, before, contacts, limits = stage_pose.pose(scene)
+    frames, before, contacts, limits, events, acting = stage_pose.solve(scene)
     actors = {k: dict(color=v["color"], size=v.get("size", 1.0))
               for k, v in scene["actors"].items()}
-    events, fps = scene["events"], scene["fps"]
+    fps = scene["fps"]
     arms = {}
     if scene.get("elbows", "authored") == "relax":
         arms = bend_path.relax(frames, actors, fps)
@@ -125,13 +125,27 @@ def compile_stage(scene, width, height, *, drawings=None, max_hold=3):
     # Protect each authored dodge, plus any explicitly requested lead-in.
     separations = list(options.pop("clearances", ()))
     for event in events:
+        a,b = event["a"],event["b"]
+        if acting and acting["event"] == event["id"]:
+            pins.update([acting["peak"], *acting["ready"].values()])
+            if empty := acting.get("empty_wrist"):
+                prop = "prop."+event["id"]
+                radius = stage_pose.HAND * actors[empty.split(".")[0]]["size"]
+                beats.append(dict(frame=event["start"], after=event["end"]-event["start"],
+                                  points=[prop], radius=event["width"]/2))
+                # Show the empty hand clear of the prop once both have recovered.
+                separations.append(dict(frame=max(acting["ready"].values()), a=empty, b=prop,
+                                        ra=radius, rb=event["width"]/2))
+            else:
+                for name, ready in acting["ready"].items():
+                    for f in (acting["peak"], ready):
+                        beats.append(dict(frame=f, points=[name+".Hip"]))
         lead = event.get("show_approach", False)
         if type(lead) is not bool:
             raise ValueError("show_approach must be boolean")
         times = range(event["start"], event["end"]) if event["kind"] == "miss" else ()
         if lead and event["start"]:
             times = [event["start"]-1, *times]
-        a,b = event["a"],event["b"]
         for t in times:
             separations.append(dict(frame=t,a=a,b=b,
                 ra=stage_pose.HAND * actors[a.split(".")[0]]["size"],
@@ -182,10 +196,13 @@ def compile_stage(scene, width, height, *, drawings=None, max_hold=3):
     exposure = _exposures(pixels, pins, drawings, max_hold)
     if drawings is not None:
         stage_pose.validate_misses(frames, events, actors, exposure)
+        if acting:
+            stage_pose.validate_release(frames, events, actors, exposure, acting)
     report["minimum_drawings"] = gesture_timing.minimum_drawings(len(frames),pins,max_hold)
     report.update(cost=plans[0]["cost"], alternative_cost=plans[1]["cost"] if alternative else None,
                   shot_frames=lengths, pins=sorted(pins), drawings=len(set(exposure)))
     return dict(fps=fps, width=width, height=height, actors=actors, actor_order=list(actors),
+                **({"acting": acting} if acting else {}),
                 events=events, witness=witness,
                 frames=frames, before=before, shots=shots, exposure=exposure,
                 foley=_foley(events, contacts, frames, cameras, fps, width / height),

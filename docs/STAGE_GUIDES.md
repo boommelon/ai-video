@@ -17,24 +17,10 @@ python _lib/studio.py . stage docs/staging/feint.json --size 360 640 --drawings 
 
 ## 显式绑定
 
-以下命令用现有 `production init --board` 创建空配置，再通过 [bind_guides](../_lib/stage_guides.py) 绑定并另存。也可以在初始化过程中，构造好 `spec` 后、写盘前直接调用同一函数。这里的调用不要求制作命令已接入额外选项。
+在同一次导出的分镜和清单上执行。命令只创建本地配置，不访问账号。若同时需要生成余量，加 [`--handles 0 0`](CAPTURE.md)。
 
 ```sh
-python _lib/studio.py . production --spec out/pass/initial.json init --board out/pass/shotlist.json
-python -B - <<'PY'
-from pathlib import Path
-from _lib.file_delivery import stage_outputs
-from _lib.stage_guides import bind_guides
-from _lib.vibe_preview import encoded, read
-
-root = Path.cwd().resolve()
-spec = read(root/"out/pass/initial.json")
-board = read(root/spec["board"])
-bind_guides(root, board, spec, "out/pass/guides.json")
-dest = root/"out/pass/bound.json"
-with stage_outputs([dest]) as staged:
-    staged[dest].write_bytes(encoded(spec))
-PY
+python _lib/studio.py . production --spec out/pass/bound.json init --board out/pass/shotlist.json --guides out/pass/guides.json
 python _lib/studio.py . production --spec out/pass/bound.json plan
 ```
 

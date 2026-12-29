@@ -1,0 +1,4 @@
+{
+  "base": "docs/staging/handoff.json",
+  "acting": {"event": "keepsake", "choice": "refuse", "wait": 3}
+}

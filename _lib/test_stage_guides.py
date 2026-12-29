@@ -145,6 +145,27 @@ class GuideTests(unittest.TestCase):
                 elbows = [frames(g[1])[0]["points"]["jade.RElbow"]["xyz_m"] for g in (base,reverse)]
                 self.assertAlmostEqual(dist(*elbows),.03337,places=5)
 
+    def test_acted_variations_bind_only_affected_shots_and_carry_true_owner(self):
+        scene_dir = self.root/"docs/staging"
+        scene_dir.mkdir(parents=True)
+        for base in ("feint", "handoff"):
+            shutil.copyfile(SCENES/(base+".json"), scene_dir/(base+".json"))
+        for choice in ("accept","refuse","yield","resist"):
+            path = choice+".json"
+            shutil.copyfile(SCENES/"acting"/path,self.root/path)
+            self.cli(path,"--drawings","40","--guides","--out",choice)
+            second = read(self.root/choice/"guides/S02.json")
+            third = read(self.root/choice/"guides/S03.json")
+            self.assertEqual(second["acting"]["choice"],choice)
+            self.assertEqual(third["acting"]["choice"],choice)
+            if choice in ("accept","refuse"):
+                expected = "iris.LWrist" if choice=="accept" else "saffron.RWrist"
+                self.assertEqual(second["events"][0]["transfer"],27 if choice=="accept" else None)
+                for f in frames(third):
+                    self.assertEqual(f["props"]["prop.keepsake"]["attached_to"],expected)
+        for left,right in (("accept","refuse"),("resist","yield")):
+            self.assertEqual(self.changed(left,right),["S02","S03"])
+
     def test_feint_camera_and_timing(self):
         scene = read(SCENES/"feint.json")
         old = self.stage(scene,"old",drawings=72)
@@ -181,7 +202,13 @@ class GuideTests(unittest.TestCase):
         edited = deepcopy(spec)
         edited["shots"]["S01"]["refs"] = ["character"]
         bind_guides(self.root,board,edited,manifest)
+        self.assertEqual(edited["guides"], manifest)
         self.assertEqual(edited["shots"]["S01"]["refs"], ["character","motion-S01"])
+        self.stage(read(SCENES/"feint.json"),"other")
+        edited["board"] = "other/shotlist.json"
+        (self.root/"stale.json").write_bytes(encoded(edited))
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            production.plan(self.root,"stale.json")
         self.inspect("out")
         file = self.root/"out/guides/S03.json"
         file.write_bytes((self.root/"out/guides/S02.json").read_bytes())

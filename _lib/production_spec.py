@@ -72,15 +72,8 @@ def load(root, name):
     else:
         board = from_edit(read(root, spec["timeline"]), spec["aspect_ratio"], spec["project_id"])
     if "guides" in spec:
-        # Loading an old config against a new rehearsal must not keep the old motion.
-        from stage_guides import bind_guides
-        expected = dict(assets={}, shots={s["shot_id"]: {} for s in board["shots"]})
-        bind_guides(root, board, expected, spec["guides"])
-        for sid, item in expected["shots"].items():
-            key, = item["refs"]
-            if (spec.get("assets", {}).get(key) != expected["assets"][key] or
-                    key not in spec.get("shots", {}).get(sid, {}).get("refs", [])):
-                raise ValueError(f"{sid}: stale stage guide, initialize from the current board")
+        from stage_guides import validate_bindings
+        validate_bindings(root, board, spec)
     # Quantize absolute boundaries once. Keep the same frame grid through action review and export.
     hz = board.get("fps")
     if type(hz) not in (int, float) or not math.isfinite(hz) or hz <= 0:
@@ -173,7 +166,10 @@ def keys(request, model):
     # recut records the same shot's position in the preceding edit, not a media trim.
     visual = shot.get("visual")
     origin = visual.get("origin") if isinstance(visual, dict) else None
-    if (isinstance(origin, dict) and origin.keys() == {"shot", "start", "end"}
+    window = visual.get("source_window") if isinstance(visual, dict) else None
+    if (isinstance(window, dict) and type(window.get("start")) is int and type(window.get("end")) is int
+            and window["end"] - window["start"] == req["duration_frames"]
+            and isinstance(origin, dict) and origin.keys() == {"shot", "start", "end"}
             and origin["shot"] == shot["shot_id"]
             and type(origin["start"]) is int and type(origin["end"]) is int and origin["start"] >= 0
             and origin["end"] - origin["start"] == req["duration_frames"]):
@@ -201,6 +197,8 @@ def keys(request, model):
     camera = action.get("camera") if isinstance(action, dict) else None
     beats = action.get("beats") if isinstance(action, dict) else None
     timing = [req["duration_frames"], req["fps"], beats, shot.get("local_events")]
+    if window is not None:
+        timing.append(window)
     if "capture" in req:
         timing.append([req["capture"]["duration_frames"], req["capture"]["start"]])
     prompt = " ".join((req["prompt"] or "").split()) if isinstance(req["prompt"], str) else ""

@@ -1,0 +1,4 @@
+{
+  "base": "docs/staging/feint.json",
+  "acting": {"event": "sweep", "choice": "yield", "recover": 12, "partner_recover": 6}
+}
