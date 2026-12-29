@@ -122,6 +122,16 @@ def _check(board, root, size, framing):
         layers = shot.get('post_layers', [])
         # Check late overlays before opening the encoder. Do not retain all decoded images.
         if layers != []:
+            if not isinstance(layers, list) or not all(isinstance(item,dict) for item in layers):
+                raise ValueError(f"{sid}: expected a list of post layers")
+            if any(item.get("avoid") for item in layers):
+                positions = (framing or {}).get("screen", {}).get("placements", {}).get(sid, {})
+                layers = [dict(item) for item in layers]
+                for index, layer in enumerate(layers):
+                    if layer.pop("avoid", False):
+                        if str(index) not in positions:
+                            raise ValueError(f"{sid}: missing post-layer placement")
+                        layer.update(positions[str(index)])
             prepare(layers, root, size, frames=length)
         ranges.append((sid, path, start, length, layers))
     if boxes is not None and len(boxes) != sum(item[3] for item in ranges):

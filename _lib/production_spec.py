@@ -109,7 +109,7 @@ def layers(spec, root, sid, length):
     if not isinstance(rows, list):
         raise ValueError(f"{sid}: expected post_layers list")
     for item in rows:
-        if not isinstance(item, dict) or item.keys() - {"asset","frame","end_frame_exclusive","x","y"}:
+        if not isinstance(item, dict) or item.keys() - {"asset","frame","end_frame_exclusive","x","y","avoid"}:
             raise ValueError(f"{sid}: invalid post layer")
         start, stop = item.get("frame"), item.get("end_frame_exclusive")
         if type(start) is not int or type(stop) is not int or not 0 <= start < stop <= length:
@@ -126,8 +126,12 @@ def layers(spec, root, sid, length):
         sha = digest(path)
         if asset.get("sha256", sha) != sha:
             raise ValueError(f"{sid}: post layer digest mismatch")
+        if type(item.get("avoid", False)) is not bool:
+            raise ValueError(f"{sid}: avoid must be boolean")
         result.append(dict(file=asset["file"], sha256=sha, frame=start, end_frame_exclusive=stop,
                            x=coords[0], y=coords[1]))
+        if item.get("avoid"):
+            result[-1]["avoid"] = True
     return result
 
 

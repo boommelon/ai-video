@@ -108,3 +108,67 @@ def compose(base, layers, frame, root):
             else:
                 result.paste(layer.image, layer.offset, layer.image)
     return result
+
+
+def _anchors(layer, size, image, safe):
+    """Offer the authored centre, its reflection and edge placements on the final canvas."""
+    w,h = size
+    dx,dy = image.width/2, image.height/2
+    x,y = layer["x"]*w, layer["y"]*h
+    left,top,right,bottom = safe
+    centers = [(x,y), (x,h-y)]
+    middle = (left+right)/2
+    for cy in (bottom-dy,top+dy,(top+bottom)/2):
+        centers.extend([(middle,cy),(left+dx,cy),(right-dx,cy)])
+    boxes = {}
+    for cx,cy in centers:
+        a,b = math.floor(cx-dx+.5), math.floor(cy-dy+.5)
+        boxes[(a,b,a+image.width,b+image.height)] = None
+    return tuple(boxes)
+
+
+def arrange(board, root, regions, plan):
+    """Resolve author-selected plates once for the entire visibility interval."""
+    if __package__:
+        from .framing import source_edit
+        from .screen_layout import Page, place_pages, project_regions
+    else:
+        from framing import source_edit
+        from screen_layout import Page, place_pages, project_regions
+
+    obstacles = project_regions(regions, plan=plan)
+    w,h = plan["target"]
+    safe = (math.ceil(w*.05), math.ceil(h*.04), math.floor(w*(.85 if w<h else .95)),
+            math.floor(h*(.8 if w<h else .96)))
+
+    def reserve(page, box):
+        for frame in range(page.start, page.end):
+            name = page.label
+            while name in obstacles[frame]:
+                name += "+"
+            obstacles[frame][name] = box
+
+    cursor, movable = 0, []
+    for shot in board["shots"]:
+        sid = shot["shot_id"]
+        for i, layer in enumerate(shot["post_layers"]):
+            image = _load(root, layer["file"], layer["sha256"])
+            boxes = _anchors(layer, (w,h), image, safe)
+            page = Page(f"plate {sid}/{i}", cursor+layer["frame"],
+                        cursor+layer["end_frame_exclusive"], boxes, layer["sha256"])
+            if layer.get("avoid"):
+                movable.append((page, sid, str(i)))
+            else:
+                reserve(page, boxes[0])
+        cursor += shot["duration_frames"]
+
+    movable.sort(key=lambda row: row[0].start)
+    picks = place_pages([page for page, _, _ in movable], obstacles, safe)
+    placements = {}
+    for (page, sid, index), pick in zip(movable, picks, strict=True):
+        box = page.boxes[pick]
+        reserve(page, box)
+        x,y = (box[0]+box[2])/(2*w), (box[1]+box[3])/(2*h)
+        placements.setdefault(sid, {})[index] = dict(x=x, y=y)
+    return dict(placements=placements, obstacles=obstacles, fps=board["fps"], source_edit=source_edit(board),
+                frame_count=cursor, cuts=regions["cuts"], target=[w,h])
