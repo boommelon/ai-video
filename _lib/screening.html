@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file:; img-src data:">
+<title>初看记录</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f8f5e8;--mint:#a4efd1;--gray:#b8c7bf;--line:#40534e;--bg:#0c1a19}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(100%,840px);margin:auto;padding:clamp(16px,5vw,42px)}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{font-size:14px;letter-spacing:.08em;color:var(--mint)}
+#dots{display:flex;gap:5px;margin:16px 0 7vh}
+#dots i{height:3px;background:var(--line);flex:1}
+#dots .on{background:var(--mint)}
+section{min-height:40vh}
+h1{outline:none;font-size:clamp(25px,5vw,38px);line-height:1.3;font-weight:640;margin:0 0 16px;text-wrap:balance}
+p{color:var(--gray);max-width:40em;margin:12px 0 20px}
+button,a,textarea,select{color:var(--ink);border:1px solid var(--line);background:#152927;padding:12px 15px;border-radius:9px;font:inherit;cursor:pointer;min-height:46px;max-width:100%}
+textarea{resize:vertical;width:100%;height:150px;cursor:text}
+button:hover,select:hover{border-color:var(--mint)}
+button:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #f9be74;outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}
+.go,a{display:inline-block;background:var(--mint);color:var(--bg);border:none;text-decoration:none;font-weight:650;margin:18px 0 4px}
+label{display:flex;gap:12px;align-items:center;min-height:44px;padding:5px 0}
+fieldset{border:0;margin:8px 0 0;padding:0;min-width:0}
+legend{font-weight:600;margin:8px 0}
+input{accent-color:var(--mint);min-width:18px;height:18px}
+.option{border:1px solid var(--line);border-radius:9px;margin-bottom:8px;padding:10px 14px;cursor:pointer;overflow-wrap:anywhere}
+.option:has(:checked){border-color:var(--mint);background:#23473e}
+.row label{flex:1}
+.row+.row{margin-top:10px}
+.row select{width:min(45%,250px)}
+footer{margin-top:6vh;border-top:1px solid var(--line);padding-top:15px;font-size:13px;color:var(--gray)}
+video{width:100%;max-height:65vh;display:block;background:#000;border-radius:7px}
+[hidden]{display:none!important}
+@media(max-height:580px){#dots{margin-bottom:16px}section{min-height:0}footer{margin-top:20px}}
+</style>
+<main>
+<header><strong>初看记录</strong><span id="counter"></span></header>
+<div id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<section id="screen" aria-live="polite"></section>
+<footer><span>仅在本机记录，请勿填写姓名或联系方式</span><span id="seat"></span></footer>
+</main>
+<script>
+"use strict";
+const job = /*SCREENING*/null;
+const screenArea = document.querySelector("#screen");
+const answers = {run:job.run,seat:job.seat,disrupted:false};
+const labels = {picture:"更喜欢哪段的画面？",motion:"哪段动作更自然？",preference:"整体更喜欢哪段？"};
+document.querySelector("#seat").textContent="场次 "+job.seat;
+function add(tag, text="", parent=screenArea) {
+    const el=document.createElement(tag);
+    el.textContent=text;
+    parent.append(el);
+    return el;
+}
+function page(step,title) {
+    screenArea.replaceChildren();
+    document.querySelector("#counter").textContent=step+" / 5";
+    document.querySelectorAll("#dots i").forEach((el,i)=>el.classList.toggle("on",i<step));
+    const h=add("h1",title);h.tabIndex=-1;h.focus();
+}
+function next(text,action) {
+    const button=add("button",text);
+    button.type="button";button.className="go";button.onclick=action;return button;
+}
+function list(items, onChoose) {
+    const options=add("fieldset");
+    for(const [i,label] of items.entries()){
+        const node=add("label","",options);node.className="option";
+        const radio=add("input","",node);
+        radio.type="radio"; radio.name="answer";radio.onchange=()=>onChoose(i);
+        add("span",label,node);
+    }
+}
+let active=null;
+document.addEventListener("visibilitychange",()=>{
+    if(document.hidden && active && !active.ended) answers.disrupted=true;
+});
+function watch(index,done) {
+    page(index===0?1:4,index===0?"第一段":"第二段");
+    const film=add("video"); active=film;
+    film.playsInline=true;film.muted=!job.sound;film.disablePictureInPicture=true;
+    const prompt=add("p","播放中");
+    film.onended=()=>{active=null;done()};
+    film.onpause=()=>{if(!film.ended) answers.disrupted=true};
+    film.onseeking=()=>{answers.disrupted=true};
+    film.onratechange=()=>{if(film.playbackRate!==1) answers.disrupted=true};
+    film.onvolumechange=()=>{if(job.sound && (film.muted||film.volume===0)) answers.disrupted=true};
+    film.onerror=()=>{prompt.textContent="视频无法播放。请确认文件完整，并换用支持 MP4 的浏览器。"};
+    film.src=job.reels[index];
+    film.play().catch(()=>{
+        if(film.error) return;
+        prompt.textContent="播放中断，请点继续。";
+        const resume=next("继续播放",()=>{resume.hidden=true;film.play().catch(film.onerror)});
+    });
+    film.addEventListener("pause",()=>{
+        if(film.ended||!film.paused)return;
+        prompt.textContent="播放暂停，本次会标注为中断。";
+        const resume=next("继续",()=>{resume.remove();film.play().catch(film.onerror)});
+    });
+}
+function recall() {
+    page(2,"刚才发生了什么？");
+    add("p","用自己的话写下最先记住的内容。记不清也可以照实写。");
+    const box=add("textarea");
+    box.setAttribute("aria-label","第一遍的印象");box.maxLength=1500;
+    const submit=next("记下这次印象",()=>{answers.recall=box.value.trim();choice()});
+    submit.disabled=true;box.oninput=()=>{submit.disabled=!box.value.trim()};
+}
+function choice() {
+    page(3,job.question);
+    list([...job.options,"看不清或无法判断"],i=>{answers.choice=i<job.options.length?i:null;button.disabled=false});
+    const button=next("确认，播放第二段",()=>watch(1,compare));button.disabled=true;
+}
+function compare() {
+    page(5,"看完两段后，你会怎么选？");
+    add("p","三项可以有不同答案。");
+    for(const [key,label] of Object.entries(labels)){
+        const row=add("div");row.className="row";
+        add("label",label,row).htmlFor=key;
+        const select=add("select","",row);select.id=key;
+        for(const [value,text] of Object.entries({"":"请选择",first:"第一段",second:"第二段",tie:"没有差别",unknown:"无法判断"})){
+            add("option",text,select).value=value;
+        }
+        select.onchange=()=>{
+            answers[key]=select.value;
+            button.disabled=Object.keys(labels).some(k=>!answers[k]);
+        };
+    }
+    const button=next("完成记录",finish);button.disabled=true;
+}
+function finish() {
+    page(5,"记录已在本地准备好");
+    add("p",answers.disrupted?"播放曾中断，这一份会单独标记。":"只有点保存才会生成答卷。网页不会上传你的回答。");
+    const link=add("a","保存答卷");link.download="response-"+job.seat+".screen.json";
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(answers,null,2)],{type:"application/json"}));
+}
+page(1,"请依次看两段短片");
+add("p","每段只播一次。看完第一段，请先记下自己的印象。"+(job.sound?"请确认声音已打开。":"这一轮只看画面。"));
+add("strong","以前看过其中任何一版吗？");
+list(["没有看过","看过或不确定"],i=>{answers.seen=i===1;start.disabled=false});
+const start=next("播放第一段",()=>watch(0,recall));start.disabled=true;
+</script>
+</html>

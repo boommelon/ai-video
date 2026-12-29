@@ -1599,6 +1599,8 @@ def main() -> None:
     p_cov = sub.add_parser("cover")
     p_cov.add_argument("--force", action="store_true")
 
+    import screening
+    screening.register(sub.add_parser("screen", help="Local first-view study and comparison"))
     import stage_cli
     stage_cli.register(sub)
 
@@ -1614,6 +1616,11 @@ def main() -> None:
         try:
             res = cmd_init(proj, args.line, args.id, args.title, style=args.style, narrative=args.narrative, design=args.design)
         except ValueError as exc:
+            ap.error(str(exc))
+    elif args.cmd == "screen":
+        try:
+            res = screening.command(proj, args)
+        except (OSError, ImportError, KeyError, TypeError, AttributeError, RuntimeError, ValueError) as exc:
             ap.error(str(exc))
     elif args.cmd == "design":
         res = cmd_design(proj, brief=args.brief)
