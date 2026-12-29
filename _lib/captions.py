@@ -80,7 +80,7 @@ def _render(timeline, sounds, layout, stamps):
         if not isinstance(sound, dict):
             raise ValueError("Expected sound object")
         if set(sound) == {"event", "duration_s", "text"}:
-            events, name = timeline.get("events"), sound["event"]
+            events, name = timeline.get("sound_events", timeline.get("events")), sound["event"]
             if not isinstance(events, dict) or not isinstance(name, str) or name not in events:
                 raise ValueError(f"Missing sound event {name!r}")
             start = _time(events[name])
