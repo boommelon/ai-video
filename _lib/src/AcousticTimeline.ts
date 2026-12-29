@@ -10,6 +10,8 @@ export interface SubtitleCue {
   t1: number;
   text: string;
   keywords: string[];
+  speechT0?: number;
+  speechT1?: number;
 }
 
 export interface BeatEvent {
@@ -32,7 +34,7 @@ export function beatPulse(beats: BeatEvent[], t: number, halfLife = 0.14): numbe
 
 export function activeCue(cues: SubtitleCue[], t: number): SubtitleCue | null {
   for (const q of cues) {
-    if (t >= q.t0 && t <= q.t1) return q;
+    if (t >= q.t0 && t < q.t1) return q;
   }
   return null;
 }

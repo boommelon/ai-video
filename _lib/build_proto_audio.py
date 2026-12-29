@@ -15,17 +15,24 @@ import numpy as np
 import pathlib
 
 from dialogue_duck import background_gain
+from speech_marks import SpeechMarks, offline_stamps
 from media_tools import find_ffmpeg, stage_outputs
 
 _HERE = pathlib.Path(__file__).resolve().parent
-TOOLS_DIR = next(
-    (str(p) for p in (_HERE.parent.parent / "video-ops/tools", pathlib.Path.home() / "assistant-home/work/video-ops/tools", pathlib.Path("/home/runner/assistant-home/work/video-ops/tools")) if p.is_dir()),
-    os.path.expanduser("~/assistant-home/work/video-ops/tools"),
-)
-sys.path.insert(0, TOOLS_DIR)
 FF = find_ffmpeg()
 SR_VOICE = 24000
 SR_MIX = 48000
+
+
+def _alignment_tools():
+    if "voice_metrics" in sys.modules and "align_zh" in sys.modules:
+        return
+    tools_dir = next(
+        (str(p) for p in (_HERE.parent.parent / "video-ops/tools", pathlib.Path.home() / "assistant-home/work/video-ops/tools") if p.is_dir()),
+        os.path.expanduser("~/assistant-home/work/video-ops/tools"),
+    )
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
 
 
 def _decode(path, rate, channels):
@@ -73,6 +80,7 @@ def clean_chunk(y, sr=SR_VOICE, pause_policy=None):
     max_gap = float(pol.get("max_gap", 0.16 if mode == "legacy" else 1.25))
 
     y16 = np.interp(np.linspace(0, len(y) - 1, int(len(y) * 16000 / sr)), np.arange(len(y)), y).astype(np.float32)
+    _alignment_tools()
     import voice_metrics as VM
     runs, _, _ = VM.speech_runs(y16)
     if not runs:
@@ -117,7 +125,7 @@ def audio_cfg_from_recipe(recipe):
 
 def _put_mono(buf, sig, at, gain_db, pan=0.0):
     n = len(buf)
-    i = int(at * SR_MIX)
+    i = round(at * SR_MIX)
     if i >= n or i < 0:
         return
     j = min(n, i + len(sig))
@@ -442,7 +450,7 @@ def _master(out_path, mix):
 
 
 def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_sec=0.06, target_dur=None,
-                          *, output_dir=None):
+                          *, output_dir=None, speech_marks=None, fps=None):
     """Read immutable chunks from the project and optionally stage derived files elsewhere."""
     audio_dir = os.path.join(proj, "audio") if output_dir is None else os.fspath(output_dir)
     os.makedirs(audio_dir, exist_ok=True)
@@ -450,69 +458,64 @@ def build_voice_and_align(proj, chunks, cue_specs, pause_policy=None, lead_in_se
         if cue_specs:
             raise RuntimeError("Cue phrase missing: cannot align without speech chunks")
         dur_total = float(target_dur or 22.0)
-        return None, dur_total, [], (lambda phrase, fallback: fallback)
+        def no_voice(phrase, fallback):
+            if isinstance(phrase, dict):
+                raise ValueError("Speech anchor requires speech chunks")
+            return fallback
+        return None, dur_total, [], no_voice
 
-    import align_zh
-    import soundfile as sf
-    import voice_metrics as VM
+    if speech_marks is None:
+        _alignment_tools()
+        import align_zh
+        import soundfile as sf
+        import voice_metrics as VM
+    elif pause_policy and pause_policy.get("mode") != "preserve_natural":
+        raise ValueError("Take-local speech_marks require preserve_natural pauses")
 
-    chunks_dir = os.path.join(proj, "audio", "chunks")
-    parts = [np.zeros(int(lead_in_sec * SR_VOICE), dtype=np.float32)]
-    spoken_all = []
+    chunks_dir = pathlib.Path(proj) / "audio/chunks"
+    parts = [np.zeros(round(lead_in_sec * SR_VOICE), dtype=np.float32)]
+    cursor = len(parts[0])
+    spans = {}
     for cid, text, gap_after in chunks:
         wav_path = os.path.join(chunks_dir, f"{cid}.wav")
-        y = clean_chunk(load_24k(wav_path), pause_policy=pause_policy)
-        parts.append(y)
-        parts.append(np.zeros(int(gap_after * SR_VOICE), dtype=np.float32))
-        spoken_all.append(text)
+        if speech_marks is None:
+            y = clean_chunk(load_24k(wav_path), pause_policy=pause_policy)
+        else:
+            y = _decode(wav_path, SR_VOICE, 1)
+        gap = np.zeros(round(gap_after * SR_VOICE), dtype=np.float32)
+        spans[cid] = (cursor, cursor + len(y))
+        parts.extend((y, gap))
+        cursor += len(y) + len(gap)
     voice_clean = np.concatenate(parts)
-    dur_total = round(len(voice_clean) / SR_VOICE, 2)
+    duration = len(voice_clean) / SR_VOICE
     voice_out = os.path.join(audio_dir, "voice_clean.wav")
-    sf.write(voice_out, voice_clean, SR_VOICE)
+    if speech_marks is None:
+        sf.write(voice_out, voice_clean, SR_VOICE)
+        vm = VM.metrics(voice_out, asr=True)
+        with open(os.path.join(audio_dir, "voice_metrics.json"), "w", encoding="utf-8") as f:
+            json.dump(vm, f, ensure_ascii=False, indent=2, default=float)
+        print("voice_metrics:", json.dumps(vm, ensure_ascii=False, default=float))
 
-    vm = VM.metrics(voice_out, asr=True)
-    with open(os.path.join(audio_dir, "voice_metrics.json"), "w", encoding="utf-8") as f:
-        json.dump(vm, f, ensure_ascii=False, indent=2, default=float)
-    print("voice_metrics:", json.dumps({k: float(v) if isinstance(v, (np.floating, float)) else v for k, v in vm.items()}, ensure_ascii=False))
+        full_text = "".join(text for _, text, _ in chunks)
+        stamps, hit_rate = align_zh.align(voice_out, full_text, model="small")
+        keep = align_zh.keep
+        print(f"align_zh hit={hit_rate:.1%} chars={len(stamps)}")
+    else:
+        _float_wav(voice_out, voice_clean, SR_VOICE)
+        stamps = offline_stamps(speech_marks, spans, SR_VOICE, chunks_dir)
+        keep = str.isalnum
 
-    full_text = "".join(spoken_all)
-    stamps, hit_rate = align_zh.align(voice_out, full_text, model="small")
+    find_t = SpeechMarks(chunks, spans, SR_VOICE, stamps, keep)
+    if speech_marks is not None:
+        find_t.validate()
+    if fps is not None and (type(fps) is not int or fps <= 0):
+        raise ValueError("Expected positive integer fps")
+    cues = find_t.captions(cue_specs, duration, fps)
     stamp_objs = [{"c": c, "t0": t0, "t1": t1} for c, t0, t1 in stamps]
     with open(os.path.join(audio_dir, "char_stamps.json"), "w", encoding="utf-8") as f:
-        json.dump(stamp_objs, f, ensure_ascii=False, indent=1)
-    print(f"align_zh hit={hit_rate:.1%} chars={len(stamp_objs)}")
+        json.dump(stamp_objs, f, ensure_ascii=False, indent=1, default=float)
 
-    pure_str = "".join(c for c, _, _ in stamps)
-
-    def find_t(phrase, fallback):
-        p = "".join(c for c in phrase if align_zh.keep(c))
-        idx = pure_str.find(p) if p else -1
-        if idx < 0:
-            print(f"WARNING: phrase not found: {phrase}", file=sys.stderr)
-            return fallback
-        return round(stamps[idx][1], 3)
-
-    cues = []
-    # Subtitle cues follow speech order. Independent scene anchors above may
-    # deliberately seek backwards, so they do not share the subtitle cursor.
-    cursor = 0
-    for i, (spoken_p, disp, kws) in enumerate(cue_specs):
-        p = "".join(c for c in spoken_p if align_zh.keep(c))
-        idx = pure_str.find(p, cursor) if p else -1
-        if idx < 0:
-            raise RuntimeError(f"Cue phrase missing or out of order at c{i+1}: {spoken_p}")
-        cursor = idx + len(p)
-        t0 = round(max(0.0, stamps[idx][1] - 0.04), 3)
-        t1 = round(stamps[idx + len(p) - 1][2] + 0.14, 3)
-        cues.append({"id": f"c{i+1}", "t0": t0, "t1": t1, "text": disp, "keywords": kws})
-    for i in range(len(cues) - 1):
-        if cues[i]["t1"] > cues[i + 1]["t0"] or (cues[i + 1]["t0"] - cues[i]["t1"]) < 0.65:
-            cues[i]["t1"] = cues[i + 1]["t0"]
-    if cues:
-        cues[0]["t0"] = 0.0
-        cues[-1]["t1"] = round(dur_total - 0.08, 3)
-        for cue in cues:
-            if not 0 <= cue["t0"] < cue["t1"] <= dur_total:
-                raise RuntimeError(f"Invalid aligned caption interval: {cue}")
-
-    return voice_out, dur_total, cues, find_t
+    # Studio needs full picture frames. Pad only the mix, never shorten a take.
+    if fps is not None:
+        duration = ((len(voice_clean) * fps + SR_VOICE - 1) // SR_VOICE) / fps
+    return voice_out, duration, cues, find_t
