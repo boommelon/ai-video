@@ -12,7 +12,9 @@ from vibe_preview import digest
 def _clock(path, n, fps):
     packets = run("-v", "error", "-xerror", "-copyts", "-i", path, "-map", "0",
                   "-c", "copy", "-f", "framecrc", "-")
-    return packet_clock(packets.stdout.decode(), n, fps)
+    log = packets.stdout.decode()
+    packet_clock(log, n, fps)
+    return "#codec_id 1: aac" in log.splitlines()
 
 
 def _audio(source, folder, report, fps):
@@ -43,41 +45,56 @@ def _audio(source, folder, report, fps):
     return trimmed
 
 
-def assemble(root, args, report, timeline, dest):
+def inspect_master(root, args, frames, fps):
     src = local(root, args.video)
-    fps, n = timeline["fps"], timeline["durationFrames"]
     count, size = inspect_video(src, fps)
-    if count != report["source_frames"]:
-        raise ValueError(f"timeline requires {report['source_frames']} frames, found {count}")
-    version = digest(src)
-    board = dict(fps=fps, aspect_ratio=f"{size[0]}:{size[1]}", shots=[
-        dict(shot_id=str(i), src_clip=args.video, src_clip_id=version,
-             src_start_frame=s["start"], duration_frames=s["end"]-s["start"])
-        for i, s in enumerate(report["spans"])
-    ])
+    if count != frames:
+        raise ValueError(f"timeline requires {frames} frames, found {count}")
+    if args.silent:
+        return size, False
+    if SR % fps:
+        raise ValueError("audio recuts require an integer number of samples per frame")
+    if args.mix:
+        validate_mix(local(root, args.mix), count, fps)
+        return size, False
+    try:
+        aac = _clock(src, count, fps)
+    except ValueError as exc:
+        raise ValueError(f"expected aligned embedded audio, use --mix or --silent: {exc}") from exc
+    return size, aac
+
+
+def assemble(root, args, report, timeline, dest):
+    fps = report.get("fps", timeline.get("fps"))
+    n = report.get("frames", timeline.get("durationFrames"))
+    size, aac = inspect_master(root, args, report["source_frames"], fps)
+    copy_audio = aac and "picture" in report
+    hashes = report.get("inputs") or {args.video: digest(local(root, args.video))}
+    board = dict(fps=fps, aspect_ratio=f"{size[0]}:{size[1]}", shots=[])
+    for i, s in enumerate(report.get("picture", report["spans"])):
+        name = s.get("file") or args.video
+        board["shots"].append(dict(shot_id=str(i), src_clip=name, src_clip_id=hashes[name],
+                                   src_start_frame=s.get("source_start", s["start"]),
+                                   duration_frames=s["end"]-s["start"]))
     if args.silent:
         render_picture(board, root, dest, size)
         return dict(size=size, audio="silent")
 
-    if SR % fps:
-        raise ValueError("audio recuts require an integer number of samples per frame")
-    if args.mix:
-        source = local(root, args.mix)
-        validate_mix(source, count, fps)
-    else:
-        source = src
-        try:
-            _clock(src, count, fps)
-        except ValueError as exc:
-            raise ValueError(f"expected aligned embedded audio, use --mix or --silent: {exc}") from exc
-
+    source = local(root, args.mix or args.video)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         folder = Path(tmp)
         picture = folder/"picture.mp4"
-        pcm = _audio(source, folder, report, fps)
+        if copy_audio:
+            audio, codec = ["-i", source], ["-c:a", "copy"]
+        else:
+            pcm = _audio(source, folder, report, fps)
+            audio = ["-f", "f32le", "-ar", SR, "-ac", 2, "-i", pcm]
+            codec = ["-c:a", "aac", "-b:a", "192k"]
         render_picture(board, root, picture, size)
-        run("-v", "error", "-xerror", "-i", picture, "-f", "f32le", "-ar", SR, "-ac", 2,
-            "-i", pcm, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-            "-b:a", "192k", "-movflags", "+faststart", "-movie_timescale", SR, dest)
+        run("-v", "error", "-xerror", "-i", picture, *audio, "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", *codec, "-movflags", "+faststart", "-movie_timescale", SR, dest)
         _clock(dest, n, fps)
-    return dict(size=size, audio="mix" if args.mix else "embedded", samples=n*(SR//fps))
+    result = dict(size=size, audio="mix" if args.mix else "embedded", samples=n*(SR//fps))
+    if copy_audio:
+        result["audio_copy"] = True
+    return result

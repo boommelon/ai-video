@@ -11,7 +11,7 @@ Subcommands:
   status    Show current pipeline state, cache validity, and next recommended action
   production  Plan, reserve, repair and assemble local shot jobs
   edit-map    Compare cuts, visible cues, state changes and audience buckets
-  recut       Assemble a new edit by caption or shot ID with synchronized audio
+  recut       Reorder lines or shots, or replace picture on the original audio clock
   frame-plan  Solve a protected-region camera path
   captions    Write switchable timed captions including authored sound cues
   tts       Incremental per-chunk CosyVoice3 synthesis on render-host RTX 3060
@@ -1571,7 +1571,7 @@ def main() -> None:
     edit.add_argument("--states", help="per-shot continuity annotations")
     edit.add_argument("--retention", help="anonymous playback buckets for this timeline")
     import recut
-    recut.add_arguments(sub.add_parser("recut", help="List, reorder or extract lines and shots"))
+    recut.add_arguments(sub.add_parser("recut", help="Edit lines and shots or replace picture only"))
     captions = sub.add_parser("captions", help="Write switchable WebVTT captions")
     captions.add_argument("--timeline", default="src/timeline.json")
     captions.add_argument("--sounds")
