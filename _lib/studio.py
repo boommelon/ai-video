@@ -18,7 +18,7 @@ Subcommands:
   audio     Align Chinese characters, synthesize/mix -14 LUFS master, lock timeline.json
   render    Render Remotion master MP4 (or stills) + generate 8-frame QA contact sheet
   audit     Run profile-aware audit_v3.py safety gate (with first-frame blank check)
-  cover     Generate aspect-matched Bilibili / Xiaohongshu covers via headless Chromium
+  cover     Plan or generate local platform covers from artwork, shots or events
   direct    Prepare two prompt strategies and optional visual references
   stage     Plan and inspect motion, cuts and contact sound
   take-study Audit evidence from paired generations
@@ -1255,42 +1255,56 @@ def _render_html_jpg(html: str, width: int, height: int, out_jpg: pathlib.Path) 
         html_p = tdp / "cover.html"
         png_p = tdp / "cover.png"
         html_p.write_text(html, encoding="utf-8")
-        subprocess.run(
+        page = subprocess.run(
             [
                 str(chrome),
                 "--headless=new",
                 "--disable-gpu",
                 "--no-sandbox",
+                f"--user-data-dir={tdp / 'profile'}",
+                "--disable-background-networking",
+                "--disable-sync",
+                "--no-first-run",
                 f"--window-size={width},{height}",
                 "--force-device-scale-factor=1",
                 "--hide-scrollbars",
+                "--dump-dom",
                 f"--screenshot={png_p}",
                 html_p.resolve().as_uri(),
             ],
             check=True,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
-        Image.open(png_p).convert("RGB").save(out_jpg, quality=94, subsampling=0)
+        if b'<body data-cover="ready">' not in page.stdout:
+            raise ValueError("Cover layout failed. Check image files and shorten the copy.")
+        with Image.open(png_p) as image:
+            if image.size != (width, height):
+                raise ValueError(f"Unexpected cover size: {image.size}")
+            image.convert("RGB").save(out_jpg, quality=94, subsampling=0)
 
 
 def _cover_html(cov: dict[str, Any], width: int, height: int, asset_uris: list[str]) -> str:
+    from html import escape
+    from cover_edits import badge_ink
+
     theme = cov.get("theme", "daylight")
     accent = cov.get("accent", "#10B981")
+    badge_fg = badge_ink(accent)
     is_vert = height > width
     if theme == "noir_terminal":
         bg = "radial-gradient(circle at 82% 20%, rgba(34,197,94,0.18), transparent 44%), linear-gradient(145deg, #09090B 0%, #111827 100%)"
-        fg, sub_fg, badge_bg, badge_fg = "#F8FAFC", "#A1A1AA", accent, "#052E16"
+        fg, sub_fg = "#F8FAFC", "#A1A1AA"
         card_border = f"2px solid {accent}"
         extra_css = "body::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(34,197,94,0.06) 1px,transparent 1px);background-size:100% 6px;pointer-events:none;}"
     elif theme == "neopop":
         bg = "radial-gradient(circle at 86% 18%, rgba(255,92,53,0.16), transparent 42%), #FBF9F4"
-        fg, sub_fg, badge_bg, badge_fg = "#111111", "#27272A", accent, "#111111"
+        fg, sub_fg = "#111111", "#27272A"
         card_border = "4px solid #111111"
         extra_css = ".badge{border:3px solid #111111;box-shadow:6px 6px 0 #111111;} img{box-shadow:10px 10px 0 #111111 !important;}"
     elif theme == "whiteboard":
         bg = "radial-gradient(#CBD5E1 1.5px, transparent 1.5px), #FFFFFF"
-        fg, sub_fg, badge_bg, badge_fg = "#0F172A", "#334155", accent, "#FFFFFF"
+        fg, sub_fg = "#0F172A", "#334155"
         card_border = "2px solid #1D4ED8"
         extra_css = "body{background-size:28px 28px;}"
     elif theme == "dark":
@@ -1299,7 +1313,7 @@ def _cover_html(cov: dict[str, Any], width: int, height: int, asset_uris: list[s
             "radial-gradient(circle at 82% 80%, rgba(168,85,247,0.22), transparent 50%),"
             "linear-gradient(135deg, #090D16 0%, #0F172A 60%, #0B1324 100%)"
         )
-        fg, sub_fg, badge_bg, badge_fg = "#F8FAFC", "#CBD5E1", accent, "#090D16"
+        fg, sub_fg = "#F8FAFC", "#CBD5E1"
         card_border = "2px solid rgba(56,189,248,0.5)"
         extra_css = ""
     else:
@@ -1308,56 +1322,168 @@ def _cover_html(cov: dict[str, Any], width: int, height: int, asset_uris: list[s
             "radial-gradient(circle at 86% 82%, rgba(37,99,235,0.20), transparent 48%),"
             "linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 55%, #ECFDF5 100%)"
         )
-        fg, sub_fg, badge_bg, badge_fg = "#0F172A", "#334155", accent, "#FFFFFF"
+        fg, sub_fg = "#0F172A", "#334155"
         card_border = "2px solid rgba(255,255,255,0.6)"
         extra_css = ""
 
-    imgs_html = "".join(
-        f'<img src="{u}" style="max-width:{44 if not is_vert else 78}%; max-height:{72 if not is_vert else 42}%; '
-        f'border-radius:18px; box-shadow:0 24px 60px rgba(15,23,42,0.22); border:{card_border};" />'
-        for u in asset_uris[:2]
-    )
-    layout = "flex-direction:column; justify-content:space-between; padding:88px 72px;" if is_vert else "flex-direction:row; align-items:center; justify-content:space-between; padding:76px 92px; gap:52px;"
-    title_sz = 78 if is_vert else 84
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
-*{{box-sizing:border-box;margin:0;padding:0;}}
-body{{position:relative;width:{width}px;height:{height}px;overflow:hidden;font-family:"Noto Sans CJK SC","Noto Sans SC","PingFang SC",sans-serif;background:{bg};color:{fg};display:flex;{layout}}}
-.copy{{flex:1;display:flex;flex-direction:column;gap:28px;z-index:2;}}
-.badge{{align-self:flex-start;padding:12px 26px;border-radius:999px;background:{badge_bg};color:{badge_fg};font-weight:900;font-size:30px;letter-spacing:1px;}}
-h1{{font-size:{title_sz}px;line-height:1.15;font-weight:900;letter-spacing:-1px;}}
-p{{font-size:36px;line-height:1.45;color:{sub_fg};font-weight:600;}}
-.media{{display:flex;gap:24px;align-items:center;justify-content:center;flex:{0.95 if not is_vert else 1};z-index:2;}}
+    images = "".join(f'<img alt="" src="{escape(u)}">' for u in asset_uris[:2])
+    badge = cov.get("badge", "" if cov.get("pick") else "AI 实战")
+    copy = f'<strong class="badge">{escape(badge)}</strong>' if badge else ""
+    if cov.get("headline"):
+        copy += f"<h1>{escape(cov['headline'])}</h1>"
+    if cov.get("subline"):
+        copy += f"<p>{escape(cov['subline'])}</p>"
+    # Chrome's initial viewport can be shorter than its final screenshot. Size
+    # the grid and type from the output raster, including the pre-capture fit.
+    if is_vert:
+        layout = (f"padding:{height*.06}px {width*.17}px {height*.21}px {width*.06}px;"
+                  "grid-template-rows:38fr 62fr;")
+    else:
+        layout = f"padding:{height*.07}px {width*.05}px;grid-template-columns:44fr 56fr;"
+    if not images or not copy:
+        layout += "grid-template:1fr / 1fr;"
+    return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:;style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<style>
+*{{box-sizing:border-box;margin:0;padding:0;min-width:0;min-height:0}}
+html{{font-size:{min(width, height)/100}px}}
+body{{position:relative;width:{width}px;height:{height}px;overflow:hidden;
+font-family:"Noto Sans CJK SC","Noto Sans SC","PingFang SC",sans-serif;
+background:{bg};color:{fg};display:grid;gap:3rem;{layout}}}
+.copy,.media{{position:relative;display:flex;align-items:center;justify-content:center;gap:2rem}}
+.copy{{flex-direction:column;align-items:flex-start;font-size:10rem;line-break:strict;
+white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}}
+.copy>*{{max-width:100%;flex:none}}
+.badge{{padding:.28em .72em;border-radius:1em;background:{accent};color:{badge_fg};
+font-weight:900;font-size:.44em;line-height:1.3;letter-spacing:1px}}
+h1{{font-size:1em;line-height:1.16;font-weight:900;letter-spacing:-.02em}}
+p{{font-size:.48em;line-height:1.4;color:{sub_fg};font-weight:600}}
+img{{max-width:100%;max-height:100%;width:100%;object-fit:contain;border:{card_border};
+box-shadow:0 1.4rem 3rem rgba(15,23,42,.18)}}
+.media:empty,.copy:empty{{display:none}}
+.media.stack{{flex-direction:column}}
 {extra_css}
 </style></head><body>
-<div class="copy"><div class="badge">{cov.get("badge","AI 实战")}</div><h1>{cov.get("headline","")}</h1><p>{cov.get("subline","")}</p></div>
-<div class="media">{imgs_html}</div>
-</body></html>"""
+<div class="copy">{copy}</div>
+<div class="media">{images}</div>
+<script>
+window.addEventListener('load', () => {{
+  const copy = document.querySelector('.copy'), media = document.querySelector('.media');
+  const fits = () => copy.scrollHeight <= copy.clientHeight && copy.scrollWidth <= copy.clientWidth;
+  for (let size = 10; size > 5 && !fits(); size -= .25) copy.style.fontSize = (size-.25)+'rem';
+  if (!fits()) return;
+  const first = media.firstElementChild, pair = media.children.length === 2;
+  const stack = pair && first.naturalWidth * media.clientHeight > first.naturalHeight * media.clientWidth;
+  if (stack) media.classList.add('stack');
+  for (const img of media.children) {{
+    if (!img.naturalWidth) return;
+    const w = media.clientWidth * (pair && !stack ? .48 : 1);
+    const h = media.clientHeight * (stack ? .48 : 1);
+    img.style.width = Math.min(w, h * img.naturalWidth / img.naturalHeight) + 'px';
+  }}
+  for (const el of document.querySelectorAll('.copy > *, img')) {{
+    const r = el.getBoundingClientRect();
+    if (r.left < 0 || r.top < 0 || r.right > {width * (.85 if is_vert else 1)} ||
+        r.bottom > {height * (.8 if is_vert else 1)}) return;
+  }}
+  document.body.dataset.cover = 'ready';
+}});
+</script></body></html>"""
 
 
 def _skip_cover(ep):
-    return ep.get("design_mode") in ("blank", "adaptive") and not (ep.get("cover") or {}).get("theme")
+    cover = ep.get("cover") or {}
+    return ep.get("design_mode") in ("blank", "adaptive") and isinstance(cover, dict) and not cover.get("theme")
 
 
-def _cover_plan(proj, ep):
+def _cover_targets(proj, ep):
+    if ep.get("cover") is not None and not isinstance(ep["cover"], dict):
+        raise ValueError("Expected a cover object")
     cov = ep.get("cover") or {}
     horizontal = int(ep.get("width", 1920)) >= int(ep.get("height", 1080))
     formats = {"bilibili": (1920, 1080, "bili_16x9"),
                "xhs": (1920, 1080, "xhs_16x9") if horizontal else (1080, 1440, "xhs_3x4"),
                "douyin": (1080, 1920, "douyin_9x16")}
+    if (not isinstance(ep.get("id"), str) or not ep["id"] or any(c in ep["id"] for c in "/\\") or
+            not (proj / "out").resolve().is_relative_to(proj.resolve())):
+        raise ValueError("Cover outputs must stay in the project")
     targets = {}
-    for platform in cov.get("platforms") or (["bilibili", "xhs"] if horizontal else ["douyin"]):
-        if platform not in formats or platform in targets:
+    platforms = cov.get("platforms") or (["bilibili", "xhs"] if horizontal else ["douyin"])
+    if not isinstance(platforms, list):
+        raise ValueError("Expected a list of cover platforms")
+    for platform in platforms:
+        if not isinstance(platform, str) or platform not in formats or platform in targets:
             raise ValueError(f"Unknown or duplicate cover platform: {platform}")
         w, h, suffix = formats[platform]
         targets[platform] = (w, h, proj / "out" / f"cover_{ep['id']}_{suffix}.jpg")
-    assets = [proj / rel for rel in cov.get("assets", [])]
-    outputs = {p.resolve() for _, _, p in targets.values()}
-    if any(asset.resolve() in outputs for asset in assets):
+    return targets, horizontal
+
+
+def _cover_source(proj, ep, clock, stages):
+    from production_spec import local, read
+
+    movie = ep.get("output_mp4", f"out/{ep['id']}.mp4")
+    video, timeline = local(proj, movie), local(proj, clock["timeline"])
+    if problem := production_issue(proj, ep):
+        raise ValueError(f"Cannot sample the master: {problem}")
+    source = dict(clock, movie=movie, binding="external",
+                  size=[ep["width"], ep["height"]] if "width" in ep and "height" in ep else None)
+    if "render" in stages:
+        if timeline != (proj / "src/timeline.json").resolve():
+            raise ValueError("Studio covers use the render input src/timeline.json")
+        return dict(source, binding="studio", movie_sha256=stages["render"]["mp4_sha"])
+
+    source["movie_sha256"] = sha256_file(video)
+    receipt = video.with_name("recut.json")
+    if video.name == "recut.mp4" and receipt.is_file():
+        recut = read(proj, receipt.relative_to(proj).as_posix())
+        outputs = recut.get("outputs") if isinstance(recut, dict) else None
+        if (not isinstance(outputs, dict) or timeline != video.with_name("timeline.json")
+                or outputs.get(video.name) != source["movie_sha256"]
+                or outputs.get(timeline.name) != sha256_file(timeline)):
+            raise ValueError("Cover master and timeline do not match the recut receipt")
+        source["binding"] = "recut"
+    previous = stages.get("cover", {}).get("source", {})
+    if (source["binding"] == "external" and previous.get("movie") == movie
+            and previous.get("binding") in {"studio", "recut"}):
+        raise ValueError("Missing the previous master receipt")
+    return source
+
+
+def _cover_plan(proj, ep, *, plan_only=False):
+    import cover_edits
+    from production_spec import local
+
+    targets, horizontal = _cover_targets(proj, ep)
+    stages = load_state(proj).get("stages", {})
+    previous = stages.get("cover", {}).get("selections", {})
+    configs, selections, clock = cover_edits.choices(proj, ep, targets, previous)
+    paths = [p for _, _, p in targets.values()] + [proj / "state.json"]
+    if any(p.is_symlink() for p in paths):
+        raise ValueError("Cover outputs cannot be symbolic links")
+    outputs = {p.resolve() for p in paths}
+    inputs = {local(proj, name) for cfg in configs.values() for name in cfg.get("assets", [])}
+    if clock:
+        inputs.add(local(proj, clock["timeline"]))
+        inputs.add(local(proj, ep.get("output_mp4", f"out/{ep['id']}.mp4")))
+    elif ep.get("output_mp4"):
+        inputs.add((proj / ep["output_mp4"]).resolve())
+    if outputs & inputs:
         raise ValueError("Cover output overlaps an input asset")
-    key = sha256_json({"cover": cov, "id": ep["id"], "horizontal": horizontal,
-                       "assets": [sha256_file(p) for p in assets],
-                       "renderer": sha256_file(pathlib.Path(__file__))})
-    return key, targets, assets, horizontal
+    if plan_only:
+        return None, targets, dict(configs=configs, selections=selections, source=clock), horizontal
+    source = _cover_source(proj, ep, clock, stages) if clock else {}
+    renderer = [sha256_file(HERE / name) for name in ("studio.py", "cover_edits.py")]
+    sampler = [sha256_file(HERE / name) for name in
+               ("edit_map.py", "timeline_guard.py", "action_select_media.py")] if clock else []
+    keys = {}
+    for platform, (w, h, path) in targets.items():
+        cfg = configs[platform]
+        assets = [sha256_file(proj / name) for name in cfg.get("assets", [])]
+        frame = (source, selections[platform], sampler) if platform in selections else None
+        keys[platform] = sha256_json([renderer, path.name, w, h, cfg, assets, frame])
+    plan = dict(configs=configs, keys=keys, selections=selections, source=source)
+    return sha256_json([ep.get("cover"), horizontal, keys]), targets, plan, horizontal
 
 
 def _cover_current(previous, key, targets):
@@ -1366,35 +1492,70 @@ def _cover_current(previous, key, targets):
                     for k, (_, _, p) in targets.items()))
 
 
-def cmd_cover(proj: pathlib.Path, force: bool = False) -> dict[str, Any]:
+def _cover_uris(proj, cfg, frame):
+    from cover_edits import crop_bytes
+
+    uris = []
+    if frame:
+        data = crop_bytes(frame, cfg["crop"]) if "crop" in cfg else frame.read_bytes()
+        uris.append("data:image/png;base64," + base64.b64encode(data).decode("ascii"))
+    for name in cfg.get("assets", [])[:2]:
+        path = proj / name
+        mime = "image/jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+        uris.append(f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii"))
+    return uris
+
+
+def cmd_cover(proj: pathlib.Path, force: bool = False, *, plan_only=False) -> dict[str, Any]:
+    import cover_edits
+
     ep = load_episode(proj)
     if _skip_cover(ep):
         return {"stage": "cover", "status": "skipped", "reason": "no cover theme selected"}
-    key, targets, assets, horizontal = _cover_plan(proj, ep)
     prev = load_state(proj).get("stages", {}).get("cover", {})
+    key, targets, plan, horizontal = _cover_plan(proj, ep, plan_only=plan_only)
     outputs = {k: str(p) for k, (_, _, p) in targets.items()}
+    selected, source = plan["selections"], plan["source"]
+    if plan_only:
+        return dict(stage="cover", status="planned", selections=selected, clock=source,
+                    variants=plan["configs"], files=outputs)
+    detail = dict(selections=selected, source=source) if selected else {}
     if not force and _cover_current(prev, key, targets):
-        return {"stage": "cover", "status": "cached", "files": outputs}
+        return {"stage": "cover", "status": "cached", "files": outputs, **detail}
 
     _require_render_host()
-    uris = []
-    for path in assets:
-        mime = "image/jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
-        uris.append(f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii"))
+    reused = {}
+    if not force:
+        for name, (_, _, path) in targets.items():
+            tracked = pathlib.PureWindowsPath(prev.get("files", {}).get(name, "")).name == path.name
+            if path.exists() and (not tracked or name not in prev.get("hashes", {})):
+                raise ValueError(f"Untracked cover at {path}. Move it or use --force to replace.")
+            if (prev.get("status") == "done" and prev.get("keys", {}).get(name) == plan["keys"][name]
+                    and path.is_file()
+                    and prev.get("hashes", {}).get(name) == sha256_file(path)):
+                reused[name] = prev["hashes"][name]
+    pending = {k: v for k, v in targets.items() if k not in reused}
     state = proj / "state.json"
-    with stage_outputs([p for _, _, p in targets.values()] + [state], replace=True) as staged:
-        hashes = {}
-        for platform, (w, h, path) in targets.items():
-            html = _cover_html(ep.get("cover") or {}, w, h, uris)
+    with stage_outputs([p for _, _, p in pending.values()] + [state], replace=True) as staged:
+        hashes = dict(reused)
+        frames = [selected[k]["frame"] for k in pending if k in selected]
+        samples = {}
+        if frames:
+            samples = cover_edits.extract(proj / source["movie"], source, frames, staged[state].parent / "frames")
+        for platform, (w, h, path) in pending.items():
+            cfg = plan["configs"][platform]
+            frame = samples[selected[platform]["frame"]] if platform in selected else None
+            html = _cover_html(cfg, w, h, _cover_uris(proj, cfg, frame))
             _render_html_jpg(html, w, h, staged[path])
             hashes[platform] = sha256_file(staged[path])
         rec = {"status": "done", "cov_sha": key, "video_aspect": "16:9" if horizontal else "9:16",
-               "files": outputs, "hashes": hashes}
+               "files": outputs, "hashes": hashes, "keys": plan["keys"], **detail}
         save_stage(proj, "cover", rec, destination=staged[state])
         current = load_episode(proj)
-        if _skip_cover(current) or key != _cover_plan(proj, current)[0]:
+        if (_skip_cover(current) or key != _cover_plan(proj, current)[0]
+                or any(sha256_file(targets[k][2]) != digest for k, digest in reused.items())):
             raise RuntimeError("Cover inputs changed during the run. Run cover again.")
-    return {"stage": "cover", **rec}
+    return {"stage": "cover", **rec, "reused": list(reused)}
 
 
 # ---------------------------------------------------------------------------
@@ -1596,8 +1757,11 @@ def main() -> None:
     p_chk.add_argument("--strict", action="store_true")
     p_chk.add_argument("--with-asr", action="store_true")
 
-    p_cov = sub.add_parser("cover")
-    p_cov.add_argument("--force", action="store_true")
+    p_cov = sub.add_parser("cover", description="Use cover.pick and cover.variants in episode.json. "
+                           "See docs/COVER_EDITS.md.")
+    cov_mode = p_cov.add_mutually_exclusive_group()
+    cov_mode.add_argument("--force", action="store_true")
+    cov_mode.add_argument("--plan", action="store_true", help="Resolve cover picks without media or writes")
 
     import stage_cli
     stage_cli.register(sub)
@@ -1693,7 +1857,10 @@ def main() -> None:
     elif args.cmd == "audit":
         res = cmd_audit(proj, strict=args.strict, skip_asr=not args.with_asr, preview=args.preview)
     elif args.cmd == "cover":
-        res = cmd_cover(proj, force=args.force)
+        try:
+            res = cmd_cover(proj, force=args.force, plan_only=args.plan)
+        except (ImportError, OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+            ap.error(str(exc))
     elif args.cmd in ("direct", "stage", "pose-diff", "pose-read", "take-study"):
         try:
             res = stage_cli.command(proj, args)

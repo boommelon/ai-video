@@ -71,6 +71,10 @@ python experiments/wukong-03/src/short.py --plan --keep raw_s4 5
 
 更多细节见[共享工具](_lib/README.md)、[技术速查](docs/TECH_TOOLS.md)和 [B 线说明](b-vibe/README.md)。
 
+## 同一段剪辑的横竖封面
+
+看[封面跟着剪辑走](docs/COVER_EDITS.md)。在 `episode.json` 中给每个平台选事件发生前或后的画面。运行 `python _lib/studio.py P cover --plan` 可先查看各版的取帧计划，不改工程。
+
 ## 公开版范围
 
 这里提供工具、测试、工作流和分集示例源码。原始素材、成片、音乐库、账号、研究样本和制作记录由各自的制作环境保管。历史脚本可能引用外部文件、Windows 路径或示例主机名。请先检查配置，再在自己的环境中运行。部分旧片需要另备素材、字体、FFmpeg 和浏览器才能完整渲染。
