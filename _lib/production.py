@@ -9,6 +9,7 @@ import sqlite3
 from uuid import uuid4
 
 from action_select_media import count_frames
+from capture import trim
 from media_tools import stage_outputs
 from production_spec import REPAIRS, from_edit, keys, layers, load, local, read
 from shotlist_gate import validate_shotlist
@@ -154,8 +155,14 @@ def fail(root, job, reason, note):
     return dict(job=job, reason=reason, next=REPAIRS[reason])
 
 
-def accept(root, name, job, file, start, note):
-    if type(start) is not int or start < 0 or not note.strip():
+def _annotation(note, matches):
+    if not matches:
+        return note
+    return note + "\nobserved source frames " + json.dumps(dict(matches), ensure_ascii=False)
+
+
+def accept(root, name, job, file, start, note, *, matches=None):
+    if (start is not None and (type(start) is not int or start < 0)) or not note.strip():
         raise ValueError("give a nonnegative in-point and observation")
     path = local(root, file)
     with ledger(root) as db:
@@ -166,10 +173,10 @@ def accept(root, name, job, file, start, note):
     request = json.loads(record["request"])
     sha = digest(path)
     frames = count_frames(path, request["fps"], request["aspect_ratio"])
-    if start + request["duration_frames"] > frames:
-        raise ValueError("short source, adjust the in-point or supply enough frames")
+    start, stop = trim(request, frames, start, matches)
+    note = _annotation(note, matches)
     media = dict(file=path.relative_to(root).as_posix(), sha256=sha, frames=frames,
-                 start=start, stop_exclusive=start + request["duration_frames"])
+                 start=start, stop_exclusive=stop)
     with ledger(root, write=True) as db:
         _active(db, job)
         _, result = inspect(root, name, db)
@@ -181,10 +188,10 @@ def accept(root, name, job, file, start, note):
     return dict(job=job, media=media, needs_visual_review=True)
 
 
-def revise(root, name, job, note, *, start=None, reason=None):
+def revise(root, name, job, note, *, start=None, reason=None, matches=None):
     """Correct a trim or withdraw an accepted take without changing the generation inputs."""
-    if not note.strip() or (start is None) == (reason is None):
-        raise ValueError("supply a note and either start or reason")
+    if not note.strip() or sum((start is not None, reason is not None, bool(matches))) != 1:
+        raise ValueError("supply a note and one of start, match or reason")
     with ledger(root, write=True) as db:
         _, result = inspect(root, name, db)
         row = next((r for r in result["shots"] if r.get("job") == job), None)
@@ -196,15 +203,16 @@ def revise(root, name, job, note, *, start=None, reason=None):
             db.execute("UPDATE jobs SET status='withdrawn',reason=?,note=? WHERE id=?", (reason,note,job))
         else:
             m = row["media"]
-            if type(start) is not int or start < 0 or row["status"] != "reuse":
+            if row["status"] != "reuse":
                 raise ValueError("restore the source and use a valid in-point")
-            stop = start + row["request"]["duration_frames"]
-            if stop > m["frames"]:
-                raise ValueError("short source")
+            start, stop = trim(row["request"], m["frames"], start, matches)
+            note = _annotation(note, matches)
             m.update(start=start, stop_exclusive=stop)
             db.execute("UPDATE jobs SET media=?,note=note||char(10)||? WHERE id=?",
                        (json.dumps(m), f"trim [{start},{stop}): {note}",job))
-    return dict(job=job, status="withdrawn" if reason else "trimmed")
+    if reason:
+        return dict(job=job, status="withdrawn")
+    return dict(job=job, status="trimmed", media=m, needs_visual_review=True)
 
 
 def _bind(root, name):
@@ -273,6 +281,16 @@ def initialize(root, name, args):
         raise ValueError("expected distinct shot IDs")
     spec.update(shots=shots, backends={}, assets={}, depends_on={}, post_layers={},
                 limits=dict(per_shot=2, total=2*len(shots)))
+    if args.handles is not None:
+        if min(args.handles) < 0:
+            raise ValueError("expected nonnegative --handles")
+        for shot in shots.values():
+            shot["handles"] = args.handles
+    if args.guides:
+        if not args.board:
+            raise ValueError("--guides requires the exported stage --board")
+        from stage_guides import bind_guides
+        bind_guides(root, board, spec, args.guides)
     dest = local(root, name)
     with stage_outputs([dest]) as staged:
         staged[dest].write_bytes(encoded(spec))
@@ -289,6 +307,16 @@ def add_commands(parser):
     source.add_argument("--timeline")
     p.add_argument("--aspect")
     p.add_argument("--project-id")
+    p.add_argument("--handles", nargs=2, type=int, metavar=("HEAD", "TAIL"),
+                   help="Allow longer takes with at least these many spare frames")
+    p.add_argument("--guides", help="Bind the per-shot motion references exported by stage")
+    p = commands.add_parser("ingest", help="Conform a local take to a silent picture, keeping a source map")
+    p.add_argument("file")
+    p.add_argument("--from-fps", required=True, help="Verified source fps (integer or ratio)")
+    p.add_argument("--fps", type=int, required=True, help="Target presentation fps")
+    p.add_argument("--size", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"))
+    p.add_argument("--pin", type=int, nargs="+", default=[], help="Source frames that must survive")
+    p.add_argument("--out", required=True)
     commands.add_parser("plan")
     commands.add_parser("history")
     commands.add_parser("claim").add_argument("shot")
@@ -299,13 +327,16 @@ def add_commands(parser):
     p = commands.add_parser("accept")
     p.add_argument("job")
     p.add_argument("file")
-    p.add_argument("--start", type=int, default=0)
+    position = p.add_mutually_exclusive_group()
+    position.add_argument("--start", type=int, help="Use this source frame instead of the planned in-point")
+    position.add_argument("--match", nargs=2, action="append", metavar=("EVENT", "SOURCE_FRAME"))
     p.add_argument("--note", required=True)
     p = commands.add_parser("revise")
     p.add_argument("job")
     p.add_argument("--note", required=True)
     change = p.add_mutually_exclusive_group(required=True)
     change.add_argument("--start", type=int)
+    change.add_argument("--match", nargs=2, action="append", metavar=("EVENT", "SOURCE_FRAME"))
     change.add_argument("--reason", choices=sorted(set(REPAIRS) - {"transport"}))
     for op in ("action-form", "conform", "track", "picture"):
         p = commands.add_parser(op)
@@ -343,6 +374,9 @@ def camera_path(root, regions, board):
 
 def command(root, args):
     name, op = args.spec, args.operation
+    if op == "ingest":
+        from take_ingest import ingest
+        return ingest(root, args)
     if op == "init":
         return initialize(root, name, args)
     if op == "history":
@@ -355,10 +389,11 @@ def command(root, args):
         return claim(root, name, args.shot)
     if op == "fail":
         return fail(root, args.job, args.reason, args.note)
-    if op == "accept":
-        return accept(root, name, args.job, args.file, args.start, args.note)
-    if op == "revise":
-        return revise(root, name, args.job, args.note, start=args.start, reason=args.reason)
+    if op in ("accept", "revise"):
+        matches = [(event, int(frame)) for event, frame in args.match or []]
+        if op == "accept":
+            return accept(root, name, args.job, args.file, args.start, args.note, matches=matches)
+        return revise(root, name, args.job, args.note, start=args.start, reason=args.reason, matches=matches)
     out = local(root, args.out)
     if op == "action-form":
         with stage_outputs([out]) as staged:

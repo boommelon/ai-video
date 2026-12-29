@@ -165,6 +165,9 @@ def keys(request, model):
         req["prompt"] = " ".join(req["prompt"].split())
     for ref in req["references"]:
         ref.pop("file", None)  # Local spelling is not a visual change. Keep ID, role and digest.
+    if "capture" in req:
+        # The generated instruction embeds the normalized editorial prompt.
+        req["capture"]["prompt"] = " ".join(req["capture"]["prompt"].split())
     recipe = fingerprint(req)
     controls = req["controls"]
     engine = [model, req["revision"], [(s, v["sha256"], v["start"], v["stop_exclusive"])
@@ -178,6 +181,8 @@ def keys(request, model):
     camera = action.get("camera") if isinstance(action, dict) else None
     beats = action.get("beats") if isinstance(action, dict) else None
     timing = [req["duration_frames"], req["fps"], beats, shot.get("local_events")]
+    if "capture" in req:
+        timing.append([req["capture"]["duration_frames"], req["capture"]["start"]])
     prompt = " ".join((req["prompt"] or "").split()) if isinstance(req["prompt"], str) else ""
     repair = dict(
         identity=signal("character object reference keyframe first source", "identity character_strength"),
