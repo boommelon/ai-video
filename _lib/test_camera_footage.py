@@ -75,6 +75,25 @@ class FootageTest(unittest.TestCase):
         frames = self.compose(*(dict(t=t, end=t + .3, clip=clip.name) for t in (.01, .31)))
         self.assertEqual(np.where(frames[:, 90, 160, 1] > 220)[0].tolist(), [8, 17])
 
+    def test_native_in_points_with_the_same_footage_in_both_panels(self):
+        clip = fixture(self.root, 'twice.mp4', 140)
+        frames = self.compose(dict(t=0, end=.5, left_clip=clip.name, right_clip=clip.name,
+                                   left_start_frame=3, right_start_frame=119),
+                              dict(t=.5, end=.8, clip=clip.name, src_start_frame=125))
+        self.assertEqual(np.where(frames[:15, 90, 80, 1] > 220)[0].tolist(), [4])
+        self.assertEqual(np.where(frames[:15, 90, 240, 1] > 220)[0].tolist(), [7])
+        self.assertEqual(np.where(frames[15:, 90, 160, 1] > 220)[0].tolist(), [1])
+        existing = self.out.read_bytes()
+        with self.assertRaisesRegex(ValueError, "only 140"):
+            self.compose(dict(t=0, end=.4, clip=clip.name, src_start_frame=129))
+        for bad in (True, -1, .5):
+            with self.assertRaisesRegex(ValueError, "src_start_frame"):
+                self.compose(dict(t=0, end=.4, clip=clip.name, src_start_frame=bad))
+        different = fixture(self.root, 'at24.mp4', 24, fps=24)
+        with self.assertRaisesRegex(ValueError, "fps"):
+            self.compose(dict(t=0, end=.4, clip=different.name, src_start_frame=1))
+        self.assertEqual(existing, self.out.read_bytes())
+
     def test_titles_do_not_replace_authored_footage(self):
         wide = fixture(self.root, 'wide.mp4', 30)
         tall = fixture(self.root, 'tall.mp4', 30, (90, 180))

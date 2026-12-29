@@ -88,6 +88,11 @@ def _audio_marks(doc, timeline, spans):
         delta = (region["output"] - region["start"]) / hz
         shot_ids = {s["origin"]["shot"]: s["id"] for s in timeline["shots"]
                     if region["start"] <= s["origin"]["start"] < region["end"]}
+        # Sound captions consume named seconds. Do not round an onset into the
+        # next shot or keep it in the muted margins of a dialogue selection.
+        for key, t in doc.get("events", {}).items():
+            if left <= t < right:
+                timeline["events"][key] = t + delta
         for row in doc.get("foleyEvents", []):
             t = row.get("targetPeakSec")
             if type(t) not in (int, float) or not math.isfinite(t) or t < 0:
@@ -120,6 +125,7 @@ def _project(doc, edit, lines, spans):
     hz = edit["fps"]
     frames = sum(s["end"] - s["start"] for s in spans)
     shots, cues, events = [], [], {}
+    reserved = doc.get("events", {})
     for region in spans:
         start, end = region["start"], region["end"]
         offset = region["output"] - start
@@ -137,9 +143,9 @@ def _project(doc, edit, lines, spans):
             for event in shot["events"]:
                 if a <= event["frame"] < b:
                     key = event["name"]
-                    if key in events:
+                    if key in events or key in reserved:
                         key = f"{key}@{event['frame']}"
-                        while key in events:
+                        while key in events or key in reserved:
                             key += "+"
                     events[key] = (event["frame"] + offset) / hz
     # Multiple non-contiguous utterances can originate in the very same shot.
@@ -171,8 +177,8 @@ def plan(doc, *, cues=None, shots=None):
     if cues and shots:
         raise ValueError("select either shots or cues")
     spans = _ranges(edit, lines, cues, shots)
-    # Drop onsets are derived from the clipped intervals, never duplicate them as points.
-    visual = compile_edit(dict(doc, audioDrops=[])) if doc.get("audioDrops") else edit
+    # Derive drop onsets from intervals. Preserve raw event seconds separately.
+    visual = compile_edit(dict(doc, events={}, audioDrops=[])) if doc.get("audioDrops") or doc.get("events") else edit
     timeline = _project(doc, visual, lines, spans)
     return dict(timeline_sha256=edit["timeline_sha256"], source_frames=edit["frames"],
                 mode="cues" if cues else "shots", spans=spans, timeline=timeline,

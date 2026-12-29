@@ -6,9 +6,11 @@ from functools import lru_cache
 from PIL import Image,ImageDraw,ImageFont
 import numpy as np
 if __package__:
+ from .action_select_media import count_frames
  from .camera_plan import accents,surgery
  from .media_tools import find_ffmpeg, stage_outputs
 else:
+ from action_select_media import count_frames
  from camera_plan import accents,surgery
  from media_tools import find_ffmpeg, stage_outputs
 FF = find_ffmpeg()
@@ -27,6 +29,9 @@ def push(im,z,x=.5,y=.5):
  return im.transform(im.size,Image.Transform.EXTENT,(a,b,a+w/z,b+h/z),Image.Resampling.BILINEAR)
 def locate(rows,t):
  return next((r for r in rows if r['t']<=t+1e-5 and t+1e-5<r['end']),None)
+SOURCE_OFFSETS = {'src_start_frame':'clip','left_start_frame':'left_clip','right_start_frame':'right_clip'}
+
+
 def plan(src,d,fps,tl,stamps,sheet=None,shots=None):
  if sheet:
   q=json.loads(Path(sheet).read_text())
@@ -39,7 +44,7 @@ def plan(src,d,fps,tl,stamps,sheet=None,shots=None):
   for item in q['edits']:
    cue=next((c for c in cues if c['t0']<=item['t']<c['t1']),{})
    spec=cue.get('camera') or {}
-   for k in ('focus','code','clip','action','left_clip','right_clip','title'):
+   for k in ('focus','code','clip','action','left_clip','right_clip','title',*SOURCE_OFFSETS):
     if k in spec:item[k]=spec[k]
    if item['source']=='turn' and 'action' not in spec:item['action']='impact'
  rows=q['edits']
@@ -50,6 +55,9 @@ def plan(src,d,fps,tl,stamps,sheet=None,shots=None):
  last=0
  for r in rows:
   if r['t']<last-1e-4 or r['end']<=r['t'] or r['end']>d+.12:raise ValueError('invalid interval')
+  for field,role in SOURCE_OFFSETS.items():
+   if field in r and (type(r[field]) is not int or r[field]<0 or not r.get(role)):
+    raise ValueError(f'{field} needs a nonnegative frame and {role}')
   r.setdefault('foley','click')
   last=r['end']
  return rows
@@ -93,6 +101,7 @@ class Inserts(ExitStack):
   self.assets,self.fps=assets,fps
   self.edit=None
   self.readers={}
+  self.lengths={}
 
  def at(self,edit,t):
   if edit is not self.edit:
@@ -100,15 +109,21 @@ class Inserts(ExitStack):
    self.readers.clear()
    self.edit=edit
   if edit is None:return
-  # Same inclusive edge tolerance as locate(). The first *output* sample is source F0.
+  # Same inclusive edge tolerance as locate(). The first display sample is the specified in-point.
   first=math.ceil((edit['t']-1e-5)*self.fps)
   local=max(0,round(t*self.fps)-first)
   count=math.ceil((edit['end']-1e-5)*self.fps)-first
 
-  def frame(name,size):
-   key=name,size
+  def frame(name,size,*,native_start=None):
+   key=name,size,native_start
    if key not in self.readers:
-    read=self.enter_context(frames_at_rate(self.assets/name,size,self.fps,count))
+    path=self.assets/name
+    if native_start is not None:
+     if path not in self.lengths:
+      self.lengths[path]=count_frames(path,self.fps,None)
+     if native_start+count > self.lengths[path]:
+      raise ValueError(f'{name}: need [{native_start},{native_start+count}), only {self.lengths[path]} frames')
+    read=self.enter_context(frames_at_rate(path,size,self.fps,count,native_start=native_start))
     self.readers[key]=(read,-1,None)
    read,index,image=self.readers[key]
    while index<local:
@@ -138,11 +153,14 @@ def scene(r,t,base,assets,insert=None,*,legacy=False):
    raise ValueError('choose clip or left_clip and right_clip, not both')
   out=Image.new('RGB',base.size,'white')
   for i,k in enumerate(('left_clip','right_clip')):
-   frame=insert(r[k],(width//2-2,height))
+   offset=('left_start_frame','right_start_frame')[i]
+   opts={'native_start':r[offset]} if offset in r else {}
+   frame=insert(r[k],(width//2-2,height),**opts)
    out.paste(frame,(i*(width//2+2),0))
   return out
  if r.get('clip'):
-  return insert(r['clip'],base.size)
+  opts={'native_start':r['src_start_frame']} if 'src_start_frame' in r else {}
+  return insert(r['clip'],base.size,**opts)
  if not legacy:
   if mode=='zoom':
    x,y=r.get('focus',[.5,.5])
